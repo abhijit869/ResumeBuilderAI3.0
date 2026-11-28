@@ -18,6 +18,8 @@
 - [Overview](#overview)
 - [Implemented Features](#implemented-features)
 - [Technology Stack](#technology-stack)
+- [System Design](#system-design)
+- [UML Use Case Diagram](#uml-use-case-diagram)
 - [Application Structure](#application-structure)
 - [Routes](#routes)
 - [Getting Started](#getting-started)
@@ -26,6 +28,7 @@
 - [Persistence and Integrations](#persistence-and-integrations)
 - [Security Notes](#security-notes)
 - [Testing](#testing)
+- [Page performance](#page-performance)
 - [Deployment](#deployment)
 - [Known Limitations](#known-limitations)
 - [Contributing](#contributing)
@@ -61,7 +64,16 @@ The project uses a mix of browser-side state, local fallback behavior, and exter
 - Resume version snapshots in the document model
 - Structured experience, education, skills, projects, certifications, languages, awards, volunteering, publications, and custom sections
 
+### Student toolkit
+
+- Education-first resume starter in the signed-in workspace with empty experience and projects sections.
+- Project bullet builder for coursework, clubs, volunteering, and independent projects. Drafts use the student's own actions, methods, and verifiable outcomes.
+- Internship posting brief with source lines and follow-up questions for graduation and enrollment, work authorization, dates and availability, location, deadlines, pay, and application materials. A field with no detected line stays unknown.
+
 ### ATS-oriented analysis
+
+- Public role check compares pasted resume text with user-selected keywords and shows the first supporting line for each match. Results report exact coverage for the selected terms.
+- The public checker and student tools run in the tab with no account or API call. Their input is discarded on refresh.
 
 - Keyword comparison against a pasted job description
 - Matched and missing keyword lists
@@ -127,6 +139,93 @@ The repository includes `/p/[slug]`. The current route derives display content f
 
 ---
 
+## System Design
+
+```mermaid
+flowchart LR
+    Visitor["Visitor or student"]
+    Member["Signed-in applicant"]
+
+    subgraph Browser["Browser"]
+        Public["Public landing, role check, student toolkit"]
+        Evidence["Local term matching and posting review"]
+        Workspace["Workspace, resume editor, full ATS checker"]
+        Export["Browser PDF and text export"]
+        Storage["Per-user browser document storage"]
+    end
+
+    subgraph Render["Next.js on Render"]
+        Pages["Prerendered public and workspace shells"]
+        AI["AI writing API"]
+        Sync["Authenticated database sync API"]
+    end
+
+    Auth["Firebase Authentication"]
+    Firestore["Cloud Firestore"]
+    Mongo["MongoDB Atlas, optional"]
+    Gemini["Gemini, optional"]
+
+    Visitor --> Public
+    Member --> Workspace
+    Pages --> Public
+    Pages --> Workspace
+    Public --> Evidence
+    Workspace --> Export
+    Workspace --> Storage
+    Workspace --> Auth
+    Workspace --> Firestore
+    Workspace --> AI
+    Workspace -->|"Firebase ID token"| Sync
+    Sync --> Mongo
+    AI --> Gemini
+```
+
+- The public checker and toolkit ship as prerendered pages. React runs the checks and draft composition in memory after the page loads.
+- The workspace authenticates in the browser. It loads the editor and dashboard tools on demand, and loads file parsers when an applicant selects a file.
+- Workspace documents use user-scoped browser storage and Cloud Firestore where configured. The optional MongoDB API validates Firebase credentials before syncing.
+- The full workspace checker uses the local resume heuristic. Explicit AI writing actions call the Next.js API, which can use Gemini or its local fallback.
+- Resume export runs in the browser. The public portfolio route renders a demo document using the requested slug.
+
+## UML Use Case Diagram
+
+```mermaid
+flowchart LR
+    Visitor["«actor»<br/>Visitor"]
+    Student["«actor»<br/>Student applicant"]
+    Member["«actor»<br/>Signed-in applicant"]
+
+    subgraph System["ResumeBuilderAI 3.0"]
+        Browse(["Browse resume templates"])
+        Check(["Check role keywords and evidence"])
+        Draft(["Draft a project bullet"])
+        Review(["Review an internship posting"])
+        SignIn(["Sign in"])
+        Start(["Start an education-first resume"])
+        Edit(["Edit and save a resume"])
+        Audit(["Check a saved or uploaded resume"])
+        Export(["Export resume"])
+        Track(["Track a job application"])
+    end
+
+    Visitor --- Browse
+    Visitor --- Check
+    Visitor --- SignIn
+    Student --- Check
+    Student --- Draft
+    Student --- Review
+    Student --- SignIn
+    Student --- Start
+    Member --- Start
+    Member --- Edit
+    Member --- Audit
+    Member --- Export
+    Member --- Track
+```
+
+Starting a saved student resume, editing workspace documents, and running the full workspace checker require sign-in. Visitors can use the role check, bullet builder, and posting brief directly.
+
+---
+
 ## Application Structure
 
 ```text
@@ -145,11 +244,14 @@ ResumeBuilderAI3.0/
 │   ├── dashboard/
 │   ├── interview-prep/
 │   ├── p/[slug]/
+│   ├── student-toolkit/
 │   └── templates/
 ├── components/
 │   ├── dashboard/
-│   └── marketing/
+│   ├── marketing/
+│   └── public/
 ├── lib/
+│   ├── application-evidence.ts
 │   ├── ats-optimizer.ts
 │   ├── ai-bullet-rewriter.ts
 │   ├── auth-service.ts
@@ -178,8 +280,11 @@ ResumeBuilderAI3.0/
 | Route | Purpose |
 | --- | --- |
 | `/` | Landing page |
-| `/dashboard` | Career workspace |
-| `/ats-checker` | Resume/job-description analysis interface |
+| `/dashboard` | Sign-in and career workspace |
+| `/dashboard?tab=editor` | Resume editor with an education-first student starter |
+| `/dashboard?tab=ats-checker` | Full workspace checker for saved and uploaded resumes |
+| `/ats-checker` | Public browser-only role keyword check with source lines |
+| `/student-toolkit` | Project bullet builder and internship posting brief |
 | `/career-map` | Career-map interface |
 | `/cover-letter` | Cover-letter interface |
 | `/interview-prep` | Interview-preparation interface |
@@ -333,6 +438,21 @@ BASE_URL=http://localhost:3000 npm run test:api
 
 ---
 
+## Page performance
+
+This comparison uses the "First Load JS" column from local Next.js 15.5.29 production builds of the upstream baseline and the updated branch with Node 24.
+
+| Route | Before | After |
+| --- | ---: | ---: |
+| Landing page `/` | 429 kB | 107 kB |
+| Public ATS checker `/ats-checker` | 429 kB | 110 kB |
+| Workspace entry `/dashboard` | 429 kB | 315 kB |
+| Student toolkit `/student-toolkit` | New | 111 kB |
+
+The public pages are prerendered, and the landing page does not load the workspace bundle. Workspace panels, dialogs, and file parsers load when needed. The dashboard figure measures the initial entry page. Signed-in views load additional JavaScript after authentication.
+
+---
+
 ## Deployment
 
 `render.yaml` defines a Node.js Render web service with:
@@ -358,7 +478,9 @@ See `docs/render-deployment.md` and `docs/render-verification.md`.
 
 ## Known Limitations
 
-- ATS results are heuristic and not a guarantee.
+- The public role checker counts literal terms. It can miss synonyms, translations, and phrases that span line breaks.
+- The internship posting brief looks for common wording. Applicants should confirm eligibility, pay, and dates with the employer.
+- The workspace ATS score is a local estimate of resume content and structure. Employer systems can score and parse documents differently.
 - Gemini features require external credentials and are time-bounded in the API route.
 - LinkedIn profile import depends on provided text/PDF data or repository-defined resolver behavior, not full official profile synchronization.
 - Public portfolio pages are currently route/demo-based rather than backed by verified per-user publishing.

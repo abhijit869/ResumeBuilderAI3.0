@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import Image from 'next/image';
 import {
   LayoutDashboard,
@@ -58,8 +60,6 @@ import {
   RESUME_TEMPLATES,
   DEFAULT_SECTION_ORDER,
   PRESET_JOB_DESCRIPTIONS,
-  AtsAuditReport,
-  calculateResumeCompletion,
   calculateAtsScore,
   cloneResumeDocument,
   exportResumeToMarkdown,
@@ -78,16 +78,6 @@ import {
   FEATURE_MATRIX,
   ASSET_LICENSE_MANIFEST,
 } from '@/lib/feature-matrix-and-assets';
-import {
-  TOP_MNC_BENCHMARKS,
-  MncId,
-  ExtractedJobPosting,
-  MlDlDiagnosticReport,
-  AutoOptimizeResult,
-  extractJobFromUrl,
-  runMlDlDiagnosticPipeline,
-  autoOptimizeResumeForJobOrMnc,
-} from '@/lib/ml-dl-engine';
 import { ResumeCanvasPreview } from './ResumeCanvasPreview';
 import {
   buildPrintStyleDescriptor,
@@ -99,18 +89,23 @@ import {
 } from '@/lib/ai-bullet-rewriter';
 import { DashboardHeader } from './dashboard/DashboardHeader';
 import { DashboardSidebar, type DashboardNavTab } from './dashboard/DashboardSidebar';
-import { DashboardOverviewTab } from './dashboard/DashboardOverviewTab';
-import { MyDocumentsTab } from './dashboard/MyDocumentsTab';
-import { CoverLettersTab } from './dashboard/CoverLettersTab';
-import { JobTrackerTab } from './dashboard/JobTrackerTab';
-import { JobBoardTab } from './dashboard/JobBoardTab';
-import { InterviewPrepTab } from './dashboard/InterviewPrepTab';
-import { CareerMapTab } from './dashboard/CareerMapTab';
-import { PortfolioBuilderTab } from './dashboard/PortfolioBuilderTab';
-import { CoverPageDesigner } from './dashboard/CoverPageDesigner';
-import { MediaLibraryTab } from './dashboard/MediaLibraryTab';
-import { SettingsTab } from './dashboard/SettingsTab';
-import { AtsCheckerAdvancedTab } from './dashboard/AtsCheckerAdvancedTab';
+
+function WorkspaceTabLoading() {
+  return <p className="py-5 text-sm text-slate-600 dark:text-slate-300" role="status">Loading view…</p>;
+}
+
+const DashboardOverviewTab = dynamic(() => import('./dashboard/DashboardOverviewTab').then((module) => module.DashboardOverviewTab), { loading: WorkspaceTabLoading });
+const MyDocumentsTab = dynamic(() => import('./dashboard/MyDocumentsTab').then((module) => module.MyDocumentsTab), { loading: WorkspaceTabLoading });
+const CoverLettersTab = dynamic(() => import('./dashboard/CoverLettersTab').then((module) => module.CoverLettersTab), { loading: WorkspaceTabLoading });
+const JobTrackerTab = dynamic(() => import('./dashboard/JobTrackerTab').then((module) => module.JobTrackerTab), { loading: WorkspaceTabLoading });
+const JobBoardTab = dynamic(() => import('./dashboard/JobBoardTab').then((module) => module.JobBoardTab), { loading: WorkspaceTabLoading });
+const InterviewPrepTab = dynamic(() => import('./dashboard/InterviewPrepTab').then((module) => module.InterviewPrepTab), { loading: WorkspaceTabLoading });
+const CareerMapTab = dynamic(() => import('./dashboard/CareerMapTab').then((module) => module.CareerMapTab), { loading: WorkspaceTabLoading });
+const PortfolioBuilderTab = dynamic(() => import('./dashboard/PortfolioBuilderTab').then((module) => module.PortfolioBuilderTab), { loading: WorkspaceTabLoading });
+const CoverPageDesigner = dynamic(() => import('./dashboard/CoverPageDesigner').then((module) => module.CoverPageDesigner), { loading: WorkspaceTabLoading });
+const MediaLibraryTab = dynamic(() => import('./dashboard/MediaLibraryTab').then((module) => module.MediaLibraryTab), { loading: WorkspaceTabLoading });
+const SettingsTab = dynamic(() => import('./dashboard/SettingsTab').then((module) => module.SettingsTab), { loading: WorkspaceTabLoading });
+const AtsCheckerAdvancedTab = dynamic(() => import('./dashboard/AtsCheckerAdvancedTab').then((module) => module.AtsCheckerAdvancedTab), { loading: WorkspaceTabLoading });
 
 export type DashboardTab = DashboardNavTab;
 
@@ -213,32 +208,7 @@ export function DashboardView({
     'Cloud SaaS, Distributed Systems & LLM Agents'
   );
 
-  // ATS / Heuristic Checker + Job URL + ML/DL + Top MNC & Internship state
-  const [selectedJdText, setSelectedJdText] = useState(
-    PRESET_JOB_DESCRIPTIONS[0].description
-  );
-  const [atsReport, setAtsReport] = useState<AtsAuditReport>(() =>
-    calculateAtsScore(activeResume, PRESET_JOB_DESCRIPTIONS[0].description)
-  );
-  const [atsAppliedNotice, setAtsAppliedNotice] = useState(false);
-
-  const [jobUrlInput, setJobUrlInput] = useState(
-    TOP_MNC_BENCHMARKS[0].sampleJobUrl
-  );
-  const [selectedMncId, setSelectedMncId] = useState<MncId>('google');
-  const [internshipReadyMode, setInternshipReadyMode] = useState<boolean>(false);
-  const [extractedJob, setExtractedJob] = useState<ExtractedJobPosting>(() =>
-    extractJobFromUrl(TOP_MNC_BENCHMARKS[0].sampleJobUrl)
-  );
-  const [mlDlReport, setMlDlReport] = useState<MlDlDiagnosticReport>(() =>
-    runMlDlDiagnosticPipeline(activeResume, TOP_MNC_BENCHMARKS[0].sampleJd, {
-      targetCompany: TOP_MNC_BENCHMARKS[0].name,
-      targetRole: activeResume.personalInfo.jobTitle,
-      isInternshipMode: false,
-    })
-  );
-  const [lastAutoOptimizeResult, setLastAutoOptimizeResult] =
-    useState<AutoOptimizeResult | null>(null);
+  const [selectedJdText, setSelectedJdText] = useState(PRESET_JOB_DESCRIPTIONS[0].description);
 
   // Cover letter studio state
   const [clCompany, setClCompany] = useState('Stripe');
@@ -305,30 +275,12 @@ export function DashboardView({
     toolCount: 207,
   });
   const [reaLoading] = useState(false);
-  const [securityAudit, setSecurityAudit] = useState<SecurityAuditSummary>(() =>
-    runSecurityAuditReport()
+  const [refreshedAudit, setSecurityAudit] = useState<SecurityAuditSummary | null>(null);
+  const initialSecurityAudit = useMemo(
+    () => activeTab === 'rea-blueprint' ? runSecurityAuditReport() : null,
+    [activeTab]
   );
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setAtsReport(calculateAtsScore(activeResume, selectedJdText));
-      setMlDlReport(
-        runMlDlDiagnosticPipeline(activeResume, selectedJdText, {
-          targetCompany: extractedJob.company,
-          targetRole: extractedJob.roleTitle,
-          isInternshipMode: internshipReadyMode,
-        })
-      );
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [
-    activeResumeId,
-    activeResume,
-    selectedJdText,
-    extractedJob.company,
-    extractedJob.roleTitle,
-    internshipReadyMode,
-  ]);
+  const securityAudit = refreshedAudit ?? initialSecurityAudit;
 
   useEffect(() => {
     if (activeTab === 'rea-blueprint') {
@@ -763,181 +715,6 @@ export function DashboardView({
     }
   };
 
-  const handleRunAtsAudit = async () => {
-    setAiBusy('ats');
-    setAtsAppliedNotice(false);
-    try {
-      const res = await fetch('/api/ai/resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'ats_audit',
-          resume: activeResume,
-          jobDescription: selectedJdText,
-        }),
-      });
-      const data = await res.json();
-      if (data.ok && data.audit) {
-        setAtsReport(data.audit);
-      } else {
-        setAtsReport(calculateAtsScore(activeResume, selectedJdText));
-      }
-      setMlDlReport(
-        runMlDlDiagnosticPipeline(activeResume, selectedJdText, {
-          targetCompany: extractedJob.company,
-          targetRole: extractedJob.roleTitle,
-          isInternshipMode: internshipReadyMode,
-        })
-      );
-      showNotice(
-        'Completed Heuristic & ML/DL Neural Readiness Audit.'
-      );
-    } catch {
-      setAtsReport(calculateAtsScore(activeResume, selectedJdText));
-      setMlDlReport(
-        runMlDlDiagnosticPipeline(activeResume, selectedJdText, {
-          targetCompany: extractedJob.company,
-          targetRole: extractedJob.roleTitle,
-          isInternshipMode: internshipReadyMode,
-        })
-      );
-    } finally {
-      setAiBusy(null);
-    }
-  };
-
-  const handleFetchJobUrlAndMatch = async (customUrl?: string) => {
-    const urlToUse = (customUrl ?? jobUrlInput).trim();
-    if (!urlToUse) return;
-    setAiBusy('job-url');
-    setLastAutoOptimizeResult(null);
-    try {
-      const res = await fetch('/api/ai/resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'fetch_job_url',
-          jobUrl: urlToUse,
-          resume: activeResume,
-        }),
-      });
-      const data = await res.json();
-      if (data.ok && data.jobPosting) {
-        const jp: ExtractedJobPosting = data.jobPosting;
-        setExtractedJob(jp);
-        setSelectedJdText(jp.extractedDescription);
-        setInternshipReadyMode(jp.isInternship);
-        if (jp.matchedMncId) setSelectedMncId(jp.matchedMncId);
-        setAtsReport(calculateAtsScore(activeResume, jp.extractedDescription));
-        setMlDlReport(
-          data.mlDlReport ||
-            runMlDlDiagnosticPipeline(activeResume, jp.extractedDescription, {
-              targetCompany: jp.company,
-              targetRole: jp.roleTitle,
-              isInternshipMode: jp.isInternship,
-            })
-        );
-        showNotice(
-          `Fetched Job URL: ${jp.roleTitle} at ${jp.company} — ML/DL match computed.`
-        );
-        return;
-      }
-    } catch {
-      // Fallback to local semantic parser
-    } finally {
-      setAiBusy(null);
-    }
-
-    const localJp = extractJobFromUrl(urlToUse);
-    setExtractedJob(localJp);
-    setSelectedJdText(localJp.extractedDescription);
-    setInternshipReadyMode(localJp.isInternship);
-    if (localJp.matchedMncId) setSelectedMncId(localJp.matchedMncId);
-    setAtsReport(calculateAtsScore(activeResume, localJp.extractedDescription));
-    setMlDlReport(
-      runMlDlDiagnosticPipeline(activeResume, localJp.extractedDescription, {
-        targetCompany: localJp.company,
-        targetRole: localJp.roleTitle,
-        isInternshipMode: localJp.isInternship,
-      })
-    );
-    showNotice(
-      `Parsed Job URL: ${localJp.roleTitle} at ${localJp.company}.`
-    );
-  };
-
-  const handleSelectMncBenchmark = (mncId: MncId, forceIntern?: boolean) => {
-    const mnc =
-      TOP_MNC_BENCHMARKS.find((b) => b.id === mncId) || TOP_MNC_BENCHMARKS[0];
-    const nextIntern =
-      typeof forceIntern === 'boolean' ? forceIntern : internshipReadyMode;
-    setSelectedMncId(mncId);
-    setInternshipReadyMode(nextIntern);
-    const sampleUrl = nextIntern
-      ? `${mnc.sampleJobUrl}-internship`
-      : mnc.sampleJobUrl;
-    setJobUrlInput(sampleUrl);
-    const jp = extractJobFromUrl(sampleUrl, mnc.sampleJd);
-    jp.isInternship = nextIntern;
-    jp.roleTitle = nextIntern
-      ? mnc.internshipTrackName
-      : `Senior ${mnc.name.split(' ')[0]} Software & AI Engineer`;
-    setExtractedJob(jp);
-    setSelectedJdText(mnc.sampleJd);
-    setAtsReport(calculateAtsScore(activeResume, mnc.sampleJd));
-    setMlDlReport(
-      runMlDlDiagnosticPipeline(activeResume, mnc.sampleJd, {
-        targetCompany: mnc.name,
-        targetRole: jp.roleTitle,
-        isInternshipMode: nextIntern,
-      })
-    );
-    setLastAutoOptimizeResult(null);
-    showNotice(
-      `Loaded ${mnc.name} (${
-        nextIntern ? 'Internship-Ready Track' : 'Top MNC Benchmark'
-      }) rubric.`
-    );
-  };
-
-  const handleAutoOptimizeResume = (customOpts?: {
-    mncId?: MncId;
-    internshipReadyMode?: boolean;
-  }) => {
-    const targetMncId = customOpts?.mncId || selectedMncId;
-    const isIntern =
-      typeof customOpts?.internshipReadyMode === 'boolean'
-        ? customOpts.internshipReadyMode
-        : internshipReadyMode;
-
-    const optResult = autoOptimizeResumeForJobOrMnc(activeResume, {
-      jobPosting: extractedJob,
-      mncId: targetMncId,
-      internshipReadyMode: isIntern,
-    });
-
-    commitResumeUpdate(optResult.optimizedResume);
-    setLastAutoOptimizeResult(optResult);
-    setAtsReport(
-      calculateAtsScore(optResult.optimizedResume, selectedJdText)
-    );
-    setMlDlReport(
-      runMlDlDiagnosticPipeline(optResult.optimizedResume, selectedJdText, {
-        targetCompany: optResult.tailoredForCompany,
-        targetRole: optResult.tailoredForRole,
-        isInternshipMode: optResult.isInternshipReady,
-      })
-    );
-    setAtsAppliedNotice(true);
-    showNotice(
-      `Auto-Optimized resume for ${optResult.tailoredForCompany} (${optResult.beforeScore}% → ${optResult.afterScore}% readiness)!`
-    );
-  };
-
-  const handleApplyAtsTailoringToResume = () => {
-    handleAutoOptimizeResume();
-  };
-
   const handleGenerateCoverLetter = async () => {
     setAiBusy('cover-letter');
     try {
@@ -1138,8 +915,45 @@ export function DashboardView({
     showNotice(`Created revocable portfolio share link (/p/${token}).`);
   };
 
-  const completion = calculateResumeCompletion(activeResume);
-  const exportValidation = validateResumeExport(activeResume);
+  const handleCreateStudentResume = () => {
+    const document: ResumeDocument = {
+      id: `resume-${crypto.randomUUID()}`,
+      title: 'Student resume',
+      updatedAt: new Date().toISOString(),
+      templateId: 'mit-coop-intern',
+      themeColor: 'teal',
+      fontFamily: 'sans',
+      fontSize: 'standard',
+      pageSize: 'A4',
+      sectionOrder: ['education', 'projects', 'experience', ...DEFAULT_SECTION_ORDER.slice(3)],
+      atsScore: 0,
+      personalInfo: {
+        fullName: user.name,
+        email: user.email,
+        jobTitle: '',
+        phone: '',
+        location: '',
+        website: '',
+        summary: '',
+      },
+      education: [],
+      projects: [],
+      experience: [],
+      skills: [],
+      strengths: [],
+      certifications: [],
+    };
+    document.atsScore = calculateAtsScore(document, selectedJdText).overallScore;
+    onCreateResume(document);
+    setEditorSection('education');
+    onChangeTab('editor');
+    showNotice('Created a student resume. Add your education to get started.');
+  };
+
+  const exportValidation = useMemo(
+    () => activeTab === 'editor' ? validateResumeExport(activeResume) : null,
+    [activeResume, activeTab]
+  );
 
   const filteredResumes = resumes.filter(
     (r) =>
@@ -1220,7 +1034,7 @@ export function DashboardView({
           resumeCount={resumes.length}
           coverLetterCount={coverLetters.length}
           jobCount={jobApplications.length}
-          activeResumeAtsScore={activeResume.atsScore || 85}
+          activeResumeAtsScore={activeResume.atsScore}
           activeResumeTitle={activeResume.title}
         />
 
@@ -1253,6 +1067,7 @@ export function DashboardView({
                 onCreateResume(cloned);
                 showNotice(`Created "${cloned.title}"`);
               }}
+              onCreateStudentResume={handleCreateStudentResume}
               onDownloadPdf={() => handleDownloadPdf(activeResume)}
               isDark={isDark}
             />
@@ -1287,6 +1102,18 @@ export function DashboardView({
           {/* VIEW 3: COMPLETE 12-SECTION RESUME STUDIO EDITOR */}
           {activeTab === 'editor' && (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+                <div>
+                  <h2 className="text-sm font-bold">Building your first resume?</h2>
+                  <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">Start with education and projects, then add evidence from your own work.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href="/student-toolkit#evidence-builder" className="text-sm font-semibold text-emerald-800 underline underline-offset-4 dark:text-emerald-300">Draft a project bullet</Link>
+                  <button type="button" className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white dark:bg-emerald-800" onClick={handleCreateStudentResume}>
+                    New student resume
+                  </button>
+                </div>
+              </div>
               {/*Explicit Before/After AI Suggestion Banner (Requires Acceptance!) */}
               {pendingAi && (
                 <div
@@ -2635,7 +2462,7 @@ export function DashboardView({
 
                   {/* Export Pre-Flight Checks Strip */}
                   <div className="bg-white rounded-xl border border-slate-200/80 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-                    {exportValidation.checks.map((chk, i) => (
+                    {exportValidation?.checks.map((chk, i) => (
                       <div key={i} className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         <span className="font-semibold text-slate-800">
@@ -2660,6 +2487,7 @@ export function DashboardView({
           {activeTab === "ats-checker" && (
             <AtsCheckerAdvancedTab
               resumes={resumes}
+              initialJobDescription={selectedJdText}
               activeResume={activeResume}
               onSelectResume={onSelectResume}
               onOpenEditorSection={(sec) => {
@@ -2680,7 +2508,7 @@ export function DashboardView({
                   onUpdateJobApplications([app, ...jobApplications]);
                   showNotice("Added job to pipeline");
                 }}
-                onOpenTailoringForJob={(desc, comp, role) => {
+                onOpenTailoringForJob={(desc) => {
                   setSelectedJdText(desc);
                   onChangeTab("ats-checker");
                 }}
@@ -2987,7 +2815,7 @@ export function DashboardView({
           )}
 
           {/* VIEW 8: REA MCP BLUEPRINT, SECURITY AUDIT SUITE, FEATURE MATRIX & ASSET LICENSE MANIFEST */}
-          {activeTab === 'rea-blueprint' && (
+          {activeTab === 'rea-blueprint' && securityAudit && (
             <div className="space-y-6">
               <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-2">
