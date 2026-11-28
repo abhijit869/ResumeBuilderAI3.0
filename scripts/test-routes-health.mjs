@@ -8,6 +8,7 @@ const ROUTES_TO_AUDIT = [
   '/',
   '/dashboard',
   '/ats-checker',
+  '/student-toolkit',
   '/templates',
   '/career-map',
   '/cover-letter',

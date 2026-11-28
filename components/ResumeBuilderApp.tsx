@@ -2,7 +2,10 @@
 
 import { authenticatedFetch } from '@/lib/authenticated-fetch';
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   INITIAL_RESUMES,
   INITIAL_COVER_LETTERS,
@@ -31,13 +34,24 @@ import {
   saveJobToFirestore,
   loadJobsFromFirestore,
 } from '@/lib/firestore-service';
-import { auth } from '@/lib/firebase';
-import { LandingView } from './LandingView';
-import { AuthModalView } from './AuthModalView';
-import { DashboardView, DashboardTab } from './DashboardView';
-import { LinkedInImportModal } from './LinkedInImportModal';
-import { AtsScoreGeneratorModal } from './AtsScoreGeneratorModal';
+import type { DashboardTab } from './DashboardView';
 import { SelfHealingProvider } from './SelfHealingProvider';
+import { PublicShell } from './public/PublicShell';
+
+const LandingView = dynamic(() => import('./LandingView').then((module) => module.LandingView));
+const DashboardView = dynamic(() => import('./DashboardView').then((module) => module.DashboardView), {
+  ssr: false,
+  loading: () => <p className="mx-auto max-w-6xl p-6 text-sm" role="status">Loading workspace…</p>,
+});
+const AuthModalView = dynamic(() => import('./AuthModalView').then((module) => module.AuthModalView), { ssr: false });
+const LinkedInImportModal = dynamic(() => import('./LinkedInImportModal').then((module) => module.LinkedInImportModal), { ssr: false });
+const AtsScoreGeneratorModal = dynamic(() => import('./AtsScoreGeneratorModal').then((module) => module.AtsScoreGeneratorModal), { ssr: false });
+
+const dashboardTabs: ReadonlySet<string> = new Set<DashboardTab>([
+  'overview', 'resumes', 'editor', 'templates', 'ats-checker', 'career-map',
+  'cover-letters', 'interview-prep', 'career-planner', 'portfolios', 'cover-page',
+  'media-library', 'settings', 'rea-blueprint',
+]);
 
 interface ResumeBuilderAppProps {
   initialMode?: 'landing' | 'dashboard';
@@ -54,6 +68,8 @@ export function ResumeBuilderApp({
   initialMode = 'landing',
   initialDashboardTab = 'overview',
 }: ResumeBuilderAppProps) {
+  const router = useRouter();
+  const resumeRevision = useRef(0);
   const [viewMode, setViewMode] = useState<'landing' | 'dashboard'>(initialMode);
   const [dashboardTab, setDashboardTab] = useState<DashboardTab>(
     initialDashboardTab
@@ -61,6 +77,7 @@ export function ResumeBuilderApp({
   const [uiTheme, setUiTheme] = useState<'light' | 'dark'>('light');
 
   // Authentication State (Closed Loophole: starts null, requires sign in/up)
+  const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<AppUserProfile | null>(null);
   const [authModal, setAuthModal] = useState<{
     open: boolean;
@@ -97,12 +114,16 @@ export function ResumeBuilderApp({
 
   // Subscribe to Firebase Auth changes + Firestore synchronization
   useEffect(() => {
+    let active = true;
+    let syncVersion = 0;
     const unsubscribe = subscribeToAuthChanges(async (currentUser) => {
+      if (!active) return;
+      const currentSync = ++syncVersion;
+      const isCurrent = () => active && currentSync === syncVersion;
+      const initialRevision = resumeRevision.current;
       setUser(currentUser);
+      setAuthReady(true);
       if (!currentUser) {
-        if (viewMode === 'dashboard') {
-          setViewMode('landing');
-        }
         // Reset workspace state to fictional defaults when logged out
         setResumes(INITIAL_RESUMES);
         setActiveResumeId(INITIAL_RESUMES[0].id);
@@ -115,44 +136,51 @@ export function ResumeBuilderApp({
         try {
           const userStorageKey = `${STORAGE_KEY_RESUMES}_${currentUser.uid}`;
           const savedUserResumes = localStorage.getItem(userStorageKey);
+          let hasCachedResumes = false;
           if (savedUserResumes) {
             const parsed = JSON.parse(savedUserResumes);
             if (Array.isArray(parsed) && parsed.length > 0) {
+              hasCachedResumes = true;
               setResumes(parsed);
               setActiveResumeId(parsed[0].id);
             }
           }
 
-          const cloudResumes = await loadResumesFromFirestore(currentUser.uid);
-          if (cloudResumes && cloudResumes.length > 0) {
-            setResumes(cloudResumes);
-            setActiveResumeId(cloudResumes[0].id);
-          } else {
-            // First-time sign-in: seed personalized starter resume in Firestore
-            const starterDoc: ResumeDocument = {
-              ...INITIAL_RESUMES[0],
-              id: `resume-${Date.now()}`,
-              userId: currentUser.uid,
-              ownerEmail: currentUser.email,
-              title: `${currentUser.displayName} — Career Resume`,
-              personalInfo: {
-                ...INITIAL_RESUMES[0].personalInfo,
-                fullName:
-                  currentUser.displayName ||
-                  INITIAL_RESUMES[0].personalInfo.fullName,
-                email:
-                  currentUser.email || INITIAL_RESUMES[0].personalInfo.email,
-              },
-            };
-            setResumes([starterDoc]);
-            setActiveResumeId(starterDoc.id);
-            saveResumeToFirestore(currentUser.uid, starterDoc);
+          const [cloudResumes, cloudCls, cloudJobs] = await Promise.all([
+            loadResumesFromFirestore(currentUser.uid),
+            loadCoverLettersFromFirestore(currentUser.uid),
+            loadJobsFromFirestore(currentUser.uid),
+          ]);
+          if (!isCurrent()) return;
+          if (resumeRevision.current === initialRevision) {
+            if (cloudResumes && cloudResumes.length > 0) {
+              setResumes(cloudResumes);
+              setActiveResumeId(cloudResumes[0].id);
+            } else if (!hasCachedResumes) {
+              // First-time sign-in: seed personalized starter resume in Firestore
+              const starterDoc: ResumeDocument = {
+                ...INITIAL_RESUMES[0],
+                id: `resume-${Date.now()}`,
+                userId: currentUser.uid,
+                ownerEmail: currentUser.email,
+                title: `${currentUser.displayName} — Career Resume`,
+                personalInfo: {
+                  ...INITIAL_RESUMES[0].personalInfo,
+                  fullName:
+                    currentUser.displayName ||
+                    INITIAL_RESUMES[0].personalInfo.fullName,
+                  email:
+                    currentUser.email || INITIAL_RESUMES[0].personalInfo.email,
+                },
+              };
+              setResumes([starterDoc]);
+              setActiveResumeId(starterDoc.id);
+              saveResumeToFirestore(currentUser.uid, starterDoc);
+            }
           }
-          const cloudCls = await loadCoverLettersFromFirestore(currentUser.uid);
           if (cloudCls && cloudCls.length > 0) {
             setCoverLetters(cloudCls);
           }
-          const cloudJobs = await loadJobsFromFirestore(currentUser.uid);
           if (cloudJobs && cloudJobs.length > 0) {
             setJobApplications(cloudJobs);
           }
@@ -162,7 +190,8 @@ export function ResumeBuilderApp({
             const mongoRes = await authenticatedFetch(`/api/db/sync?userId=${currentUser.uid}`);
             if (mongoRes.ok) {
               const mongoData = await mongoRes.json();
-              if (mongoData?.data?.resumes?.length > 0) {
+              if (!isCurrent()) return;
+              if (mongoData?.data?.resumes?.length > 0 && resumeRevision.current === initialRevision) {
                 setResumes(mongoData.data.resumes);
                 setActiveResumeId(mongoData.data.resumes[0].id);
               }
@@ -178,70 +207,40 @@ export function ResumeBuilderApp({
         }
       }
     });
-    return () => unsubscribe();
-  }, [viewMode]);
-
-  // Purge legacy unscoped localStorage keys & hydrate UI theme + URL query gates
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        // Purge unscoped keys so logged-out demonstration page never leaks previous user data
-        localStorage.removeItem(STORAGE_KEY_RESUMES);
-        localStorage.removeItem(STORAGE_KEY_COVER_LETTERS);
-        localStorage.removeItem(STORAGE_KEY_JOBS);
-        localStorage.removeItem(STORAGE_KEY_SHARES);
-
-        const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
-        if (savedTheme === 'dark' || savedTheme === 'light') {
-          setUiTheme(savedTheme);
-        }
-      } catch {
-        // Ignore storage errors
-      }
-
-      // Security Gate for URL Navigation / Parameters
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        const requestsProtectedView =
-          params.get('autostart') === '1' ||
-          params.get('view') === 'dashboard' ||
-          Boolean(params.get('tab'));
-
-        if (requestsProtectedView) {
-          if (!auth.currentUser) {
-            // Block unauthenticated access to dashboard via URL manipulation
-            setViewMode('landing');
-            setAuthModal({
-              open: true,
-              mode: 'login',
-              notice:
-                'Authentication required. Please log in or create an account to access the workspace.',
-            });
-          } else {
-            setViewMode('dashboard');
-            const tabParam = params.get('tab') as DashboardTab | null;
-            if (tabParam) {
-              setDashboardTab(tabParam);
-            }
-          }
-        }
-
-        if (params.get('linkedin') === '1') {
-          if (!auth.currentUser) {
-            setAuthModal({
-              open: true,
-              mode: 'login',
-              notice: 'Please log in to import your LinkedIn profile.',
-            });
-          } else {
-            setShowLinkedInModal(true);
-          }
-        }
-      }
-    }, 0);
-
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem(STORAGE_KEY_RESUMES);
+      localStorage.removeItem(STORAGE_KEY_COVER_LETTERS);
+      localStorage.removeItem(STORAGE_KEY_JOBS);
+      localStorage.removeItem(STORAGE_KEY_SHARES);
+      const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
+      if (savedTheme === 'dark' || savedTheme === 'light') setUiTheme(savedTheme);
+    } catch {
+      // Storage can be disabled by browser settings.
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    if (tab && dashboardTabs.has(tab)) setDashboardTab(tab as DashboardTab);
+    if (tab || params.get('autostart') === '1' || params.get('view') === 'dashboard') {
+      setViewMode('dashboard');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || new URLSearchParams(window.location.search).get('linkedin') !== '1') return;
+    if (user && !user.isAnonymous) {
+      setShowLinkedInModal(true);
+    } else {
+      setAuthModal({ open: true, mode: 'login', notice: 'Please log in to import your LinkedIn profile.' });
+    }
+  }, [authReady, user]);
 
   const handleToggleUiTheme = () => {
     const next = uiTheme === 'light' ? 'dark' : 'light';
@@ -265,6 +264,7 @@ export function ResumeBuilderApp({
   }, [uiTheme]);
 
   const persistResumes = (next: ResumeDocument[]) => {
+    resumeRevision.current += 1;
     setResumes(next);
     if (user && !user.isAnonymous) {
       try {
@@ -456,7 +456,7 @@ export function ResumeBuilderApp({
       console.warn('Sign out error:', err);
     }
     setUser(null);
-    setViewMode('landing');
+    setViewMode(initialMode);
     setResumes(INITIAL_RESUMES);
     setActiveResumeId(INITIAL_RESUMES[0].id);
     setCoverLetters(INITIAL_COVER_LETTERS);
@@ -518,7 +518,7 @@ export function ResumeBuilderApp({
 
   return (
     <SelfHealingProvider uiTheme={uiTheme}>
-      {!isDashboardViewActive ? (
+      {viewMode === 'landing' ? (
         <LandingView
           heroResume={demoHeroResume}
           uiTheme={uiTheme}
@@ -533,7 +533,7 @@ export function ResumeBuilderApp({
           user={user}
           onSignOut={handleSignOut}
         />
-      ) : (
+      ) : isDashboardViewActive ? (
         <DashboardView
           user={{
             name: user.displayName,
@@ -565,8 +565,27 @@ export function ResumeBuilderApp({
           onOpenAtsScoreGenerator={handleOpenAtsScoreGenerator}
           onDeleteAllUserData={handleDeleteAllUserData}
           onSignOut={handleSignOut}
-          onBackToLanding={() => setViewMode('landing')}
+          onBackToLanding={() => router.push('/')}
         />
+      ) : (
+        <PublicShell page="workspace">
+          <div className="rb-width rb-page">
+            <div className="rb-page-intro">
+              <h1>Your resume workspace</h1>
+              <p>Sign in to edit resumes, save documents and use the full ATS checker.</p>
+            </div>
+            {authReady ? (
+              <div className="rb-actions">
+                <button className="rb-button" type="button" onClick={() => setAuthModal({ open: true, mode: 'login' })}>Sign in</button>
+                <button className="rb-button rb-button-light" type="button" onClick={() => setAuthModal({ open: true, mode: 'signup' })}>Create an account</button>
+              </div>
+            ) : <p className="rb-hint" role="status">Checking your session…</p>}
+            <div className="rb-after-panel">
+              <Link href="/student-toolkit">Explore student tools</Link>
+              <Link href="/ats-checker">Check a resume without an account</Link>
+            </div>
+          </div>
+        </PublicShell>
       )}
 
       {/* Secure Authentication Modal */}
@@ -577,7 +596,6 @@ export function ResumeBuilderApp({
           onAuthenticated={(authUser) => {
             setUser(authUser);
             setAuthModal({ open: false, mode: 'login' });
-            setDashboardTab('overview');
             setViewMode('dashboard');
           }}
           onOpenLinkedInImport={handleOpenLinkedInImport}

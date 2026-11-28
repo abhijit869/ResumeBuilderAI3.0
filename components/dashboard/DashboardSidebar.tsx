@@ -185,8 +185,22 @@ export function DashboardSidebar({
             : 'bg-white border-slate-200/80'
         }`}
       >
-        {/* Navigation Groups Container */}
-        <div className="p-3 sm:p-4 space-y-6 overflow-x-auto lg:overflow-x-visible scrollbar-none flex lg:flex-col">
+        <div className="p-3 lg:hidden">
+          <label htmlFor="workspace-section" className="mb-1 block text-sm font-semibold">Workspace section</label>
+          <select
+            id="workspace-section"
+            value={activeTab}
+            onChange={(event) => onChangeTab(event.target.value as DashboardNavTab)}
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-800"
+          >
+            {navGroups.map(({ title, items }) => (
+              <optgroup key={title} label={title}>
+                {items.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        <nav aria-label="Workspace sections" className="hidden space-y-6 p-4 lg:block">
           {navGroups.map((group) => (
             <div key={group.title} className="space-y-1 shrink-0 lg:shrink min-w-[180px] lg:min-w-0 pr-4 lg:pr-0">
               <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold px-2.5 py-1">
@@ -201,6 +215,7 @@ export function DashboardSidebar({
                       key={item.id}
                       type="button"
                       onClick={() => onChangeTab(item.id)}
+                      aria-current={isActive ? 'page' : undefined}
                       className={`w-full h-10 px-2.5 rounded-xl text-left flex items-center justify-between gap-2 transition ${
                         isActive
                           ? 'bg-[#FF5A4E] text-white font-semibold shadow-2xs'
@@ -235,7 +250,7 @@ export function DashboardSidebar({
               </div>
             </div>
           ))}
-        </div>
+        </nav>
 
         {/* Clean Bottom Resume Readiness Widget (Zero Overlapping Badges) */}
         <div className="p-3 sm:p-4 pt-0 hidden lg:block">
@@ -315,7 +330,7 @@ export function DashboardSidebar({
             <div className="py-4 space-y-3">
               <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
                 <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                  Overall ATS Compatibility
+                  Resume readiness estimate
                 </span>
                 <span className="font-mono font-bold text-emerald-700 text-sm">
                   {activeResumeAtsScore}%
@@ -325,11 +340,11 @@ export function DashboardSidebar({
               <div className="text-xs text-slate-600 dark:text-slate-300 space-y-2">
                 <div className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>Contact information & layout verified</span>
+                  <span>The estimator checks contact fields and document structure</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>Standard chronology and section headings</span>
+                  <span>Review dates and extractable text before submitting</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />

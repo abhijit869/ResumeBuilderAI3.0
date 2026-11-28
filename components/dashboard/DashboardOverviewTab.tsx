@@ -1,10 +1,12 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   FileText,
   Mail,
   Briefcase,
+  GraduationCap,
   Sparkles,
   ArrowRight,
   ShieldCheck,
@@ -40,6 +42,7 @@ interface DashboardOverviewTabProps {
   onOpenPortfolios: () => void;
   onOpenInterviewPrep: () => void;
   onCreateNewResume: () => void;
+  onCreateStudentResume: () => void;
   onDownloadPdf: () => void;
   isDark?: boolean;
 }
@@ -62,6 +65,7 @@ export function DashboardOverviewTab({
   onOpenPortfolios,
   onOpenInterviewPrep,
   onCreateNewResume,
+  onCreateStudentResume,
   onDownloadPdf,
   isDark,
 }: DashboardOverviewTabProps) {
@@ -82,6 +86,20 @@ export function DashboardOverviewTab({
         onDownloadPdf={onDownloadPdf}
         isDark={isDark}
       />
+
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
+        <div className="flex items-start gap-3">
+          <GraduationCap className="mt-0.5 size-6 shrink-0 text-emerald-800 dark:text-emerald-300" aria-hidden="true" />
+          <div>
+            <h2 className="font-bold">Student resume</h2>
+            <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">Start with an education-first template or draft a bullet from a project.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/student-toolkit" className="text-sm font-semibold text-emerald-800 underline underline-offset-4 dark:text-emerald-300">Student toolkit</Link>
+          <button type="button" onClick={onCreateStudentResume} className="min-h-10 rounded-lg bg-emerald-900 px-3 text-sm font-semibold text-white">New student resume</button>
+        </div>
+      </section>
 
       {/* 2. Career Intelligence & MNC Benchmarking Panel */}
       <CareerIntelligencePanel

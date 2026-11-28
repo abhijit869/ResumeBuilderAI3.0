@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   ShieldCheck,
   Search,
@@ -12,7 +12,6 @@ import {
   ArrowRight,
   TrendingUp,
   FileUp,
-  History,
   X,
   ExternalLink,
   ChevronDown,
@@ -21,16 +20,12 @@ import {
 import {
   ResumeDocument,
   calculateAtsScore,
-  PRESET_JOB_DESCRIPTIONS,
-  AtsAuditReport,
 } from '@/lib/resume-engine';
-import { parsePdfResume } from '@/lib/parsing/pdf-parser';
-import { parseDocxResume } from '@/lib/parsing/docx-parser';
-import { parseLinkedInInput } from '@/lib/linkedin-parser';
 
 interface AtsCheckerAdvancedTabProps {
   resumes: ResumeDocument[];
   activeResume: ResumeDocument;
+  initialJobDescription: string;
   onSelectResume: (id: string) => void;
   onOpenEditorSection: (section: string) => void;
   isDark?: boolean;
@@ -39,41 +34,28 @@ interface AtsCheckerAdvancedTabProps {
 export function AtsCheckerAdvancedTab({
   resumes,
   activeResume,
+  initialJobDescription,
   onSelectResume,
   onOpenEditorSection,
   isDark,
 }: AtsCheckerAdvancedTabProps) {
   // Input method states
-  const [inputMode, setInputMode] = useState<'saved' | 'upload' | 'text'>('saved');
-  const [selectedJdText, setSelectedJdText] = useState(
-    PRESET_JOB_DESCRIPTIONS[0].description
-  );
-  const [customJdInput, setCustomJdInput] = useState('');
-  const [jobUrlInput, setJobUrlInput] = useState('');
+  const [inputMode, setInputMode] = useState<'saved' | 'upload'>('saved');
+  const [jobDescription, setJobDescription] = useState(initialJobDescription);
 
   // Upload state
   const [uploadedResume, setUploadedResume] = useState<ResumeDocument | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isParsingUpload, setIsParsingUpload] = useState(false);
 
-  // Active target resume to evaluate
-  const currentTargetResume = uploadedResume || activeResume;
-
-  // Real-time calculation of ATS Audit Report
-  const currentJd = customJdInput.trim() || selectedJdText;
-  const atsReport: AtsAuditReport = calculateAtsScore(currentTargetResume, currentJd);
-
-  // Version Comparison History State
-  const [reportHistory, setReportHistory] = useState<
-    Array<{ timestamp: string; docTitle: string; score: number; targetRole: string }>
-  >([
-    {
-      timestamp: 'Today, 10:15 AM',
-      docTitle: activeResume.title,
-      score: atsReport.overallScore,
-      targetRole: activeResume.personalInfo.jobTitle,
-    },
-  ]);
+  const currentTargetResume = inputMode === 'upload' && uploadedResume ? uploadedResume : activeResume;
+  const hasTarget = inputMode === 'saved' || uploadedResume !== null;
+  const currentJd = jobDescription.trim();
+  const deferredJd = useDeferredValue(currentJd);
+  const atsReport = useMemo(
+    () => calculateAtsScore(currentTargetResume, deferredJd),
+    [currentTargetResume, deferredJd]
+  );
 
   // AI Tailor State
   const [isAiTailoring, setIsAiTailoring] = useState(false);
@@ -89,46 +71,65 @@ export function AtsCheckerAdvancedTab({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    e.target.value = '';
     setIsParsingUpload(true);
+    setUploadedResume(null);
     setUploadError(null);
+    setAiTailorResult(null);
 
     try {
       let rawText = '';
       if (file.name.toLowerCase().endsWith('.pdf')) {
-        const buffer = await file.arrayBuffer();
-        const res = await parsePdfResume(buffer);
+        const { parsePdfResume } = await import('@/lib/parsing/pdf-parser');
+        const res = await parsePdfResume(await file.arrayBuffer());
         if (!res.ok) throw new Error(res.error || 'Failed to extract text from PDF');
         rawText = res.rawText;
       } else if (file.name.toLowerCase().endsWith('.docx')) {
-        const buffer = await file.arrayBuffer();
-        const res = await parseDocxResume(buffer);
+        const { parseDocxResume } = await import('@/lib/parsing/docx-parser');
+        const res = await parseDocxResume(await file.arrayBuffer());
         if (!res.ok) throw new Error(res.error || 'Failed to extract text from DOCX');
         rawText = res.rawText;
       } else {
         rawText = await file.text();
       }
 
+      const { parseLinkedInInput } = await import('@/lib/linkedin-parser');
       const parsed = parseLinkedInInput(rawText);
       if (parsed.ok) {
         const doc: ResumeDocument = {
-          ...activeResume,
           id: `upload-${Date.now()}`,
           title: `Uploaded: ${file.name}`,
+          updatedAt: new Date().toISOString(),
+          templateId: 'harvard-classic',
+          themeColor: 'slate',
+          fontFamily: 'sans',
+          fontSize: 'standard',
+          atsScore: 0,
           personalInfo: {
-            ...activeResume.personalInfo,
             fullName: parsed.candidate.fullName,
             jobTitle: parsed.candidate.headline,
+            email: parsed.candidate.email,
+            phone: parsed.candidate.phone,
+            location: parsed.candidate.location,
+            website: parsed.candidate.website,
             summary: parsed.candidate.summary,
           },
           skills: parsed.candidate.skills,
           experience: parsed.candidate.experience,
+          education: parsed.candidate.education,
+          projects: parsed.candidate.projects,
+          certifications: parsed.candidate.certifications,
+          languages: parsed.candidate.languages,
+          volunteering: parsed.candidate.volunteering,
+          awards: parsed.candidate.awards,
+          strengths: [],
         };
         setUploadedResume(doc);
       } else {
         setUploadError(parsed.error || 'Could not parse resume data.');
       }
-    } catch (err: any) {
-      setUploadError(err.message || 'File upload failed');
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'File upload failed');
     } finally {
       setIsParsingUpload(false);
     }
@@ -160,22 +161,19 @@ export function AtsCheckerAdvancedTab({
     }
   };
 
-  // 13 Evaluation Categories Breakdown
-  const actionVerbCount = currentTargetResume.experience.reduce((acc, exp) => acc + (exp.bullets ? exp.bullets.length : 0), 0);
-  const evaluations13 = [
-    { name: '1. Contact Details', pass: Boolean(currentTargetResume.personalInfo.email && currentTargetResume.personalInfo.phone), detail: 'Email, phone & location present' },
-    { name: '2. Section Completeness', pass: currentTargetResume.experience.length > 0 && currentTargetResume.skills.length > 0, detail: 'Experience & skills sections populated' },
-    { name: '3. Job Title Relevance', pass: Boolean(currentTargetResume.personalInfo.jobTitle), detail: currentTargetResume.personalInfo.jobTitle || 'Missing title' },
+  const experienceBulletCount = currentTargetResume.experience.reduce((acc, exp) => acc + (exp.bullets ? exp.bullets.length : 0), 0);
+  const checks = [
+    { name: '1. Contact Details', pass: Boolean(currentTargetResume.personalInfo.email && currentTargetResume.personalInfo.phone), detail: 'Checks for an email address and phone number' },
+    { name: '2. Section Completeness', pass: (currentTargetResume.experience.length > 0 || Boolean(currentTargetResume.projects?.length)) && currentTargetResume.skills.length > 0, detail: 'Checks for skills plus work or project experience' },
+    { name: '3. Resume Headline', pass: Boolean(currentTargetResume.personalInfo.jobTitle), detail: currentTargetResume.personalInfo.jobTitle || 'Missing title' },
     { name: '4. Keyword Matching', pass: atsReport.matchedKeywords.length >= 3, detail: `${atsReport.matchedKeywords.length} matching keywords detected` },
     { name: '5. Technical Skills', pass: currentTargetResume.skills.length >= 5, detail: `${currentTargetResume.skills.length} categorized skills` },
-    { name: '6. Experience Relevance', pass: currentTargetResume.experience.length >= 2, detail: `${currentTargetResume.experience.length} career positions` },
+    { name: '6. Work History Entries', pass: currentTargetResume.experience.length >= 2, detail: `${currentTargetResume.experience.length} career positions` },
     { name: '7. Measurable Achievements', pass: (atsReport.sectionScores?.impact ?? 0) >= 70, detail: `Metrics density: ${atsReport.sectionScores?.impact ?? 0}%` },
-    { name: '8. Action Verbs', pass: actionVerbCount >= 4, detail: `${actionVerbCount} action bullet statements` },
-    { name: '9. Grammar & Clarity', pass: (atsReport.sectionScores?.readability ?? 0) >= 70, detail: `Clarity & readability: ${atsReport.sectionScores?.readability ?? 0}%` },
+    { name: '8. Work Experience Bullets', pass: experienceBulletCount >= 4, detail: `${experienceBulletCount} experience bullets` },
+    { name: '9. Summary Length', pass: (atsReport.sectionScores?.readability ?? 0) >= 90, detail: 'Checks whether the summary is 50–450 characters long' },
     { name: '10. Date Consistency', pass: (atsReport.sectionScores?.dateConsistency ?? 0) >= 80, detail: `Chronology score: ${atsReport.sectionScores?.dateConsistency ?? 0}%` },
-    { name: '11. Resume Length', pass: true, detail: `${currentTargetResume.pageSize || 'A4'} standard 1-2 page footprint` },
-    { name: '12. Formatting Readability', pass: (atsReport.sectionScores?.formatting ?? 0) >= 75, detail: `Clean typography & margins: ${atsReport.sectionScores?.formatting ?? 0}%` },
-    { name: '13. ATS Parsing Compatibility', pass: (atsReport.sectionScores?.formatting ?? 0) >= 80, detail: `Selectable text: ${atsReport.sectionScores?.formatting ?? 0}%` },
+    { name: '11. Core Section Completion', pass: (atsReport.sectionScores?.formatting ?? 0) >= 75, detail: `Completion score: ${atsReport.sectionScores?.formatting ?? 0}%` },
   ];
 
   return (
@@ -199,7 +197,7 @@ export function AtsCheckerAdvancedTab({
             Advanced ATS Analysis & Optimization
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl leading-relaxed">
-            Evaluates 13 key ATS screening dimensions based strictly on actual document data.
+            Review the workspace’s resume checks and keyword vocabulary against a target role. For uploaded files, the checks use extracted text and fields.
             <span className="block mt-1 text-[11px] text-amber-700 dark:text-amber-400 font-medium">
               * Independent diagnostic disclaimer: This tool provides transparent heuristic analysis and does not claim or guarantee passing any employer&apos;s proprietary ATS filter.
             </span>
@@ -211,7 +209,7 @@ export function AtsCheckerAdvancedTab({
             Heuristic Score
           </div>
           <div className="font-mono font-bold text-3xl sm:text-4xl text-emerald-600">
-            {atsReport.overallScore}/100
+            {hasTarget ? `${atsReport.overallScore}/100` : '—'}
           </div>
         </div>
       </div>
@@ -230,6 +228,8 @@ export function AtsCheckerAdvancedTab({
               onClick={() => {
                 setInputMode('saved');
                 setUploadedResume(null);
+                setUploadError(null);
+                setAiTailorResult(null);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                 inputMode === 'saved' ? 'bg-white dark:bg-slate-700 shadow-2xs text-[#FF5A4E]' : 'text-slate-600 dark:text-slate-300'
@@ -239,12 +239,12 @@ export function AtsCheckerAdvancedTab({
             </button>
             <button
               type="button"
-              onClick={() => setInputMode('upload')}
+              onClick={() => { setInputMode('upload'); setAiTailorResult(null); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                 inputMode === 'upload' ? 'bg-white dark:bg-slate-700 shadow-2xs text-[#FF5A4E]' : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              Upload PDF / DOCX
+              Upload PDF, DOCX or TXT
             </button>
           </div>
         </div>
@@ -269,12 +269,13 @@ export function AtsCheckerAdvancedTab({
         ) : (
           <label className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-2xs transition self-start sm:self-auto">
             <FileUp className="w-4 h-4 text-[#FF5A4E]" />
-            <span>{isParsingUpload ? 'Parsing File...' : 'Select PDF / DOCX'}</span>
+            <span>{isParsingUpload ? 'Parsing File...' : 'Select PDF, DOCX or TXT'}</span>
             <input
               type="file"
               accept=".pdf,.docx,.txt"
               onChange={handleFileUpload}
-              className="hidden"
+              disabled={isParsingUpload}
+              className="sr-only"
             />
           </label>
         )}
@@ -286,8 +287,8 @@ export function AtsCheckerAdvancedTab({
         </div>
       )}
 
-      {/* Main Dual Workspace: Left Analysis Cards, Right Side-by-Side JD Matcher */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {!hasTarget && !uploadError && <p className="text-sm text-slate-600 dark:text-slate-300" role="status">Select a resume file to see its report.</p>}
+      {hasTarget && <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: 13-Point Audit Grid & Recommendations */}
         <div className="lg:col-span-7 space-y-6">
           {/* 13 Point Evaluation Matrix */}
@@ -302,15 +303,15 @@ export function AtsCheckerAdvancedTab({
                   isDark ? 'text-white' : 'text-slate-900'
                 }`}
               >
-                13-Point ATS Screening Checklist
+                Resume checklist
               </h3>
               <span className="text-[11px] font-mono text-emerald-600 font-bold">
-                {evaluations13.filter((e) => e.pass).length}/13 Passed
+                {checks.filter((e) => e.pass).length}/{checks.length} checks met
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {evaluations13.map((item, idx) => (
+              {checks.map((item, idx) => (
                 <div
                   key={idx}
                   className={`p-3 rounded-xl border flex items-start gap-2.5 ${
@@ -423,12 +424,13 @@ export function AtsCheckerAdvancedTab({
             </h3>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">
-                Target Role Description
+              <label htmlFor="workspace-job-description" className="block text-xs font-semibold text-slate-500 mb-1">
+                Target job description
               </label>
               <textarea
-                value={customJdInput || selectedJdText}
-                onChange={(e) => setCustomJdInput(e.target.value)}
+                id="workspace-job-description"
+                value={jobDescription}
+                onChange={(e) => { setJobDescription(e.target.value); setAiTailorResult(null); }}
                 rows={6}
                 placeholder="Paste the job description or core requirements here..."
                 className={`w-full p-3.5 rounded-2xl border text-xs leading-relaxed focus:outline-none focus:border-[#FF5A4E] ${
@@ -510,36 +512,17 @@ export function AtsCheckerAdvancedTab({
             )}
           </div>
 
-          {/* Version Report History Card */}
+          {/* Score methodology */}
           <div
             className={`p-6 rounded-3xl border shadow-xs space-y-3 ${
               isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
             }`}
           >
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-              <History className="w-4 h-4 text-[#FF5A4E]" />
-              <span>ATS Version Report History</span>
-            </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-              {reportHistory.map((h, i) => (
-                <div key={i} className="py-2.5 flex items-center justify-between">
-                  <div>
-                    <div className="font-bold text-slate-900 dark:text-white">
-                      {h.docTitle}
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-400">
-                      {h.timestamp} · {h.targetRole}
-                    </div>
-                  </div>
-                  <span className="font-mono font-bold text-emerald-600 text-sm">
-                    {h.score}/100
-                  </span>
-                </div>
-              ))}
-            </div>
+            <h3 className="font-serif text-lg font-bold">How the score is calculated</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Keyword match contributes 30%, quantified work bullets 28%, section completion 17%, date checks 13% and summary length 12%. The keyword component compares against a fixed vocabulary and uses a default set for descriptions with fewer than three recognised terms.</p>
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
