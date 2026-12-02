@@ -493,18 +493,6 @@ export function ResumeBuilderApp({
     }
   };
 
-  const handleDeleteImportedData = () => {
-    if (
-      confirm(
-        'Delete imported LinkedIn profile data and restore default starter profile?'
-      )
-    ) {
-      setResumes(INITIAL_RESUMES);
-      setActiveResumeId(INITIAL_RESUMES[0].id);
-      setShowLinkedInModal(false);
-    }
-  };
-
   const handleOpenAtsScoreGenerator = (customJd?: string) => {
     setAtsModal({
       open: true,
@@ -608,6 +596,7 @@ export function ResumeBuilderApp({
       {/* LinkedIn Import Modal (Only accessible when logged in) */}
       {showLinkedInModal && user && (
         <LinkedInImportModal
+          key={user.uid}
           existingResume={activeResume}
           onImportComplete={(importedDoc, mode) => {
             if (mode === 'replace') {
@@ -620,7 +609,7 @@ export function ResumeBuilderApp({
             setDashboardTab('editor');
             setViewMode('dashboard');
           }}
-          onDeleteImportedData={handleDeleteImportedData}
+          firebaseUid={user.deviceOnly ? undefined : user.uid}
           onClose={() => setShowLinkedInModal(false)}
         />
       )}

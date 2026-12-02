@@ -79,13 +79,13 @@ export function DashboardHeader({
           : 'bg-white border-slate-200'
       }`}
     >
-      <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div className="max-w-[1680px] mx-auto h-13 flex items-center justify-between gap-2 px-3 sm:h-16 sm:gap-4 sm:px-6 lg:px-8">
         {/* Left: Brand Identity & Breadcrumb */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBackToLanding}
-            className="flex items-center gap-2.5 group focus:outline-none"
+            className="flex items-center gap-1.5 group focus-visible:outline-2 sm:gap-2.5"
             title="Return to ResumeBuilderAi 3.0 Home"
           >
             <div className="relative w-8 h-8 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0 group-hover:scale-105 transition-transform bg-white">
@@ -200,12 +200,13 @@ export function DashboardHeader({
         </div>
 
         {/* Right: Actions, Theme, and Profile Dropdown */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-3">
           {/* New Resume Quick CTA */}
           <button
             type="button"
             onClick={onCreateResume}
-            className="px-3 py-1.5 rounded-xl bg-[#FF5A4E] hover:bg-[#e8483c] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition"
+            aria-label="New résumé"
+            className="size-9 justify-center rounded-lg sm:h-auto sm:w-auto sm:px-3 sm:py-1.5 sm:rounded-xl bg-[#FF5A4E] hover:bg-[#e8483c] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">New Resume</span>
@@ -216,7 +217,7 @@ export function DashboardHeader({
             type="button"
             onClick={onToggleUiTheme}
             aria-label="Toggle visual theme"
-            className={`p-2 rounded-xl border transition ${
+            className={`grid size-9 place-items-center rounded-lg border transition sm:block sm:h-auto sm:w-auto sm:rounded-xl sm:p-2 ${
               isDark
                 ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700'
                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
@@ -230,7 +231,9 @@ export function DashboardHeader({
             <button
               type="button"
               onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-              className={`p-1.5 pr-2.5 rounded-xl border flex items-center gap-2 transition ${
+              aria-label="Account menu"
+              aria-expanded={profileDropdownOpen}
+              className={`flex h-9 min-w-9 items-center justify-center gap-1 rounded-lg border px-1.5 transition sm:h-auto sm:gap-2 sm:rounded-xl sm:p-1.5 sm:pr-2.5 ${
                 isDark
                   ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                   : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'

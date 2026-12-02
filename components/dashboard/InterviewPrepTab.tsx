@@ -37,6 +37,8 @@ interface QuestionItem {
   tips: string;
 }
 
+const categories = ['All', 'Behavioral (STAR)', 'Technical Leadership', 'System Architecture', 'Reverse Questions'];
+
 const DEFAULT_QUESTIONS: QuestionItem[] = [
   {
     id: 'q-1',
@@ -112,17 +114,14 @@ export function InterviewPrepTab({ activeResume, isDark, canUseAi }: InterviewPr
   });
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-150">
+    <div className="space-y-4 animate-in fade-in duration-150 sm:space-y-6">
       {/* Header bar */}
       <div
-        className={`p-6 rounded-3xl border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+        className={`p-3.5 sm:p-6 rounded-2xl border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
           isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
         }`}
       >
         <div>
-          <div className="text-xs font-mono font-bold text-[#FF5A4E] uppercase tracking-wider">
-            ResumeBuilderAi 3.0 · STAR Method Studio
-          </div>
           <h1
             className={`font-serif text-2xl sm:text-3xl mt-1 tracking-tight ${
               isDark ? 'text-white' : 'text-slate-900'
@@ -140,8 +139,15 @@ export function InterviewPrepTab({ activeResume, isDark, canUseAi }: InterviewPr
       <h2 className="px-1 font-serif text-2xl font-bold">STAR examples</h2>
 
       {/* Category Pills Filter */}
-      <div className="flex flex-wrap items-center gap-2">
-        {['All', 'Behavioral (STAR)', 'Technical Leadership', 'System Architecture', 'Reverse Questions'].map((cat) => (
+      <label className="block sm:hidden">
+        <span className="sr-only">STAR example category</span>
+        <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}
+          className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-[16px] dark:border-slate-700 dark:bg-slate-900">
+          {categories.map((category) => <option key={category}>{category}</option>)}
+        </select>
+      </label>
+      <div className="hidden flex-wrap items-center gap-2 sm:flex">
+        {categories.map((cat) => (
           <button
             key={cat}
             type="button"

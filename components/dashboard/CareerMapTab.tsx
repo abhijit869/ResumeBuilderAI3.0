@@ -18,7 +18,7 @@ export function CareerMapTab({ canUseAi, onOpenEditor }: { canUseAi: boolean; on
   const [plan, setPlan] = useState<CareerPlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [source, setSource] = useState<'Gemini' | 'Local guidance'>('Local guidance');
+  const [source, setSource] = useState<'Gemini' | 'Local TF-IDF ranking'>('Local TF-IDF ranking');
   const [copyStatus, setCopyStatus] = useState('');
 
   function update(next: CareerInput) {
@@ -46,7 +46,7 @@ export function CareerMapTab({ canUseAi, onOpenEditor }: { canUseAi: boolean; on
       setBusy(false);
     }
     setPlan(buildCareerPlan(input));
-    setSource('Local guidance');
+    setSource('Local TF-IDF ranking');
   }
 
   async function copy(name: string) {

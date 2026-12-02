@@ -7,6 +7,7 @@ const cases = [
   ['/api/db/sync', 'POST', { userId: 'someone-else', resumes: [] }, 401],
   ['/api/auth/record', 'POST', { userId: 'someone-else', action: 'login' }, 401],
   ['/api/ai/resume', 'POST', null, 400],
+  ['/api/ai/resume', 'POST', { action: 'fetch_linkedin_url', url: 'https://www.linkedin.com/in/example' }, 410],
   ['/api/ai/resume', 'POST', { action: 'polish_summary', currentSummary: 'x'.repeat(262144) }, 413],
   ['/api/ai/coach', 'POST', { action: 'career_plan', education: 'Statistics', project: '', interest: '' }, 401],
   ['/api/ai/coach', 'POST', { action: 'interview_feedback', round: 99 }, 400],

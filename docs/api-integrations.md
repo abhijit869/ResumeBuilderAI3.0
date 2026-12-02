@@ -16,4 +16,6 @@
 
 ## Document import
 
-- Browser parsers extract selectable text from supported PDF and DOCX documents. LinkedIn imports use pasted/exported text, or a repository-defined URL resolver.
+- Browser parsers read supported PDF, DOCX, TXT, and pasted text. Work history, education, and skills come from the exported profile.
+- To enable account import, add **Sign In with LinkedIn using OpenID Connect** to the LinkedIn developer application. In Firebase Authentication with Identity Platform, configure a custom OIDC provider with the LinkedIn client ID, client secret, issuer `https://www.linkedin.com`, and authorization code flow. Register Firebase’s OAuth redirect URI with LinkedIn and add the app domain to Firebase’s authorized domains. Use `NEXT_PUBLIC_FIREBASE_LINKEDIN_PROVIDER_ID` if the Firebase provider ID differs from `oidc.linkedin`. [Firebase OIDC setup](https://firebase.google.com/docs/auth/web/openid-connect) · [LinkedIn OIDC setup](https://learn.microsoft.com/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2)
+- In the workspace, the connection uses Firebase’s link or reauthentication popup and reads the returned LinkedIn profile for the same workspace account. It copies only available contact fields into the editable review. The app keeps OAuth tokens out of its résumé and workspace storage.

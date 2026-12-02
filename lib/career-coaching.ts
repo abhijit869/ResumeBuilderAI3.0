@@ -1,3 +1,5 @@
+import { scoreTfIdf } from './text-ranking';
+
 export const COACH_LIMITS = { education: 600, project: 2200, interest: 200, role: 120, answer: 2500, question: 450 };
 export const INTERVIEW_QUESTIONS = 3;
 
@@ -49,6 +51,10 @@ const paths = [
   { role: 'Research Assistant', group: 'research', context: ['psychology', 'sociology', 'political science', 'public policy', 'education research', 'research methods'], nextStep: 'Prepare a one-page research brief with a question, evidence, methodology and limitations.', learning: 'Practice outlining a reproducible data collection or review method.' },
 ] as const;
 
+const roleDocuments = paths.map((path) =>
+  [path.role, ...path.context, ...skillGroups[path.group]].join(' ')
+);
+
 function literal(term: string) {
   return new RegExp(`(?<![\\p{L}\\p{N}])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu');
 }
@@ -69,14 +75,16 @@ export function buildCareerPlan({ education, project, interest }: CareerInput): 
     return match ? [{ name, evidence: excerpt(text, match), source }] : [];
   }).slice(0, 1));
 
-  const ranked = paths.flatMap((path) => {
+  const projectScores = scoreTfIdf(project, roleDocuments);
+  const educationScores = scoreTfIdf(education, roleDocuments);
+  const ranked = paths.flatMap((path, index) => {
     const skills = detected.filter(({ name }) => (skillGroups[path.group] as readonly string[]).includes(name));
     const subject = path.context.find((term) => literal(term).test(education) || literal(term).test(project));
-    const score = skills.reduce((total, skill) => total + (skill.source === 'Project' ? 3 : 1), subject ? 4 : 0);
-    if (!score) return [];
+    if (!subject && !skills.length) return [];
+    const score = projectScores[index] * 0.65 + educationScores[index] * 0.35;
     const interested = literal(path.role).test(interest) || path.context.some((term) => literal(term).test(interest));
     const evidence = [...new Set([...(subject ? [subject] : []), ...skills.map(({ name }) => name)])].slice(0, 4);
-    return [{ path, evidence, score: score + Number(interested) }];
+    return [{ path, evidence, score: score + (interested ? 0.03 : 0) }];
   }).sort((first, second) => second.score - first.score).slice(0, 3);
 
   return {

@@ -33,7 +33,7 @@ githubProvider.addScope('read:user');
 githubProvider.addScope('user:email');
 
 export function getLinkedInProvider() {
-  const provider = new OAuthProvider('oidc.linkedin');
+  const provider = new OAuthProvider(process.env.NEXT_PUBLIC_FIREBASE_LINKEDIN_PROVIDER_ID?.trim() || 'oidc.linkedin');
   provider.addScope('openid');
   provider.addScope('profile');
   provider.addScope('email');

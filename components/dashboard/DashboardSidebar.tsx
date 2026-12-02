@@ -185,13 +185,13 @@ export function DashboardSidebar({
             : 'bg-white border-slate-200/80'
         }`}
       >
-        <div className="p-3 lg:hidden">
-          <label htmlFor="workspace-section" className="mb-1 block text-sm font-semibold">Workspace section</label>
+        <div className="px-3 py-2 lg:hidden">
+          <label htmlFor="workspace-section" className="sr-only">Workspace section</label>
           <select
             id="workspace-section"
             value={activeTab}
             onChange={(event) => onChangeTab(event.target.value as DashboardNavTab)}
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-800"
+            className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-[16px] dark:border-slate-700 dark:bg-slate-800"
           >
             {navGroups.map(({ title, items }) => (
               <optgroup key={title} label={title}>

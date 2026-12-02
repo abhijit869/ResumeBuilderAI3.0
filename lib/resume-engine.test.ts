@@ -25,7 +25,6 @@ import {
 } from './security-utils.ts';
 import {
   parseLinkedInInput,
-  resolveLinkedInProfileUrl,
   computeReimportDiff,
   SYNTHETIC_LINKEDIN_EXPORT_TEXT,
 } from './linkedin-parser.ts';
@@ -137,20 +136,12 @@ test('calculateAtsScore includes explicit heuristic disclaimer and date consiste
   assert.equal(audit.sectionScores.dateConsistency, 100);
 });
 
-test('parseLinkedInInput rejects a bare LinkedIn URL without inventing profile data unless URL resolution is enabled', () => {
-  const result = parseLinkedInInput('https://www.linkedin.com/in/jordanpatel-cloud');
+test('parseLinkedInInput rejects a bare LinkedIn URL without inventing profile data', () => {
+  const result = parseLinkedInInput('https://www.linkedin.com/in/jordanpatel-cloud?trk=example');
   assert.equal(result.ok, false);
   assert.equal(result.requiresExportFile, true);
   assert.equal(result.candidate.experience.length, 0);
-
-  // When explicit URL resolution is requested via resolveLinkedInProfileUrl:
-  const resolved = resolveLinkedInProfileUrl(
-    'https://www.linkedin.com/in/elena-rostova-ai'
-  );
-  assert.equal(resolved.ok, true);
-  assert.equal(resolved.candidate.fullName, 'Elena Rostova');
-  assert.ok(resolved.candidate.experience.length >= 2);
-  assert.ok(resolved.candidate.skills.length >= 8);
+  assert.equal(result.candidate.skills.length, 0);
 });
 
 test('INITIAL_RESUMES use strictly fictional demo personas and never expose personal user data', () => {

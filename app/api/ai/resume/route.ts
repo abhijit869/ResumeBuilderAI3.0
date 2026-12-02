@@ -3,7 +3,6 @@ import { Type } from '@google/genai';
 import { AI_TIMEOUT_MS, getAiClient, getAiModel, reserveGeneration } from '@/lib/ai-server';
 import { readRequestJson } from '@/lib/read-request-json';
 import { authenticateRequest } from '@/lib/server-auth';
-import { resolveLinkedInProfileUrl } from '@/lib/linkedin-parser';
 import {
   extractJobFromUrl,
   runMlDlDiagnosticPipeline,
@@ -774,24 +773,10 @@ export async function POST(request: Request) {
     }
 
     if (action === 'fetch_linkedin_url') {
-      const { url } = body;
-      const cleanUrl = sanitizeUntrustedPromptInput(url, 512);
-      const urlSafety = validateExternalUrlSafety(cleanUrl);
-      if (!urlSafety.safe) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: `Security Guard blocked URL: ${urlSafety.reason || 'Invalid URL'}`,
-          },
-          { status: 400 }
-        );
-      }
-      const parsed = resolveLinkedInProfileUrl(urlSafety.normalizedUrl);
-      return NextResponse.json({
-        ok: true,
-        aiConfigured,
-        parsed,
-      });
+      return NextResponse.json(
+        { ok: false, error: 'Connect LinkedIn in the workspace or import a profile export.' },
+        { status: 410 }
+      );
     }
 
     if (action === 'fetch_job_url') {

@@ -80,6 +80,7 @@ The project uses a mix of browser-side state, local fallback behavior, and exter
 - Skills, quantified-impact, readability, and title/summary checks
 - Actionable optimization recommendations
 - Heuristic score calculation in `lib/ats-optimizer.ts`
+- The workspace checker uses BM25 to rank résumé entries against a target posting and displays the supporting text and terms.
 
 The score is based on repository-defined rules and should not be presented as a verified hiring-system result.
 
@@ -95,17 +96,17 @@ Availability and result quality depend on a valid `GEMINI_API_KEY` and provider 
 ### Import and parsing
 
 - LinkedIn-export text parsing
-- LinkedIn profile URL resolver for supported examples
+- LinkedIn account connection through the configured Firebase OIDC provider
 - PDF and DOCX parsing utilities
 - Review/diff-oriented import UI
 
-LinkedIn URL resolution does not use an official LinkedIn profile API. A bare URL may be rejected or resolved using repository-defined behavior rather than representing a live account fetch.
+The LinkedIn connection uses the signed-in member’s OIDC profile data. Review name, email, and headline if supplied. Import work, education, and skills from a supported export.
 
 ### Career tools
 
 - Cover-letter editor
 - Job-application tracker
-- Career path finder ranks early-career options from project or education details, shows quoted evidence for resume skill candidates, and presents skills to develop separately.
+- Career path finder ranks the local role catalogue with TF-IDF cosine similarity, weights project evidence more heavily than education, and shows exact source quotes for resume skill candidates.
 - Mock interview offers three questions in behavioral or project mode, typed answers, feedback, follow-ups, revision, and a recap. The STAR reference examples remain available below it.
 - Both coaching tools default to browser-only practice. Firebase users can opt in to send the fields shown in the tool to Gemini. The app keeps coaching inputs and results in the current view and does not store them in the workspace database.
 - Career-intelligence panel
@@ -357,6 +358,7 @@ Create `.env.local` from `.env.example`.
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase app override |
 | `NEXT_PUBLIC_FIREBASE_API_KEY` | Firebase web API key override |
 | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Firebase Auth domain override |
+| `NEXT_PUBLIC_FIREBASE_LINKEDIN_PROVIDER_ID` | Firebase OIDC provider ID for LinkedIn. Defaults to `oidc.linkedin`. |
 | `NEXT_PUBLIC_FIREBASE_DATABASE_ID` | Firestore database ID override |
 | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | Firebase Storage bucket override |
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | Firebase messaging sender override |
@@ -459,7 +461,7 @@ This comparison uses the "First Load JS" column from local Next.js 15.5.29 produ
 | --- | ---: | ---: |
 | Landing page `/` | 429 kB | 107 kB |
 | Public ATS checker `/ats-checker` | 429 kB | 110 kB |
-| Workspace entry `/dashboard` | 429 kB | 315 kB |
+| Workspace entry `/dashboard` | 429 kB | 316 kB |
 | Student toolkit `/student-toolkit` | New | 111 kB |
 
 The public pages are prerendered, and the landing page does not load the workspace bundle. Workspace panels, dialogs, and file parsers load when needed. The dashboard figure measures the initial entry page. Signed-in views load additional JavaScript after authentication.
@@ -496,7 +498,7 @@ See `docs/render-deployment.md` and `docs/render-verification.md`.
 - The internship posting brief looks for common wording. Applicants should confirm eligibility, pay, and dates with the employer.
 - The workspace ATS score is a local estimate of resume content and structure. Employer systems can score and parse documents differently.
 - Gemini features require external credentials and are time-bounded in the API route.
-- LinkedIn profile import depends on provided text/PDF data or repository-defined resolver behavior, not full official profile synchronization.
+- LinkedIn OIDC provides basic fields. Import employment, education, and skills from supported profile exports.
 - Public portfolio pages are currently route/demo-based rather than backed by verified per-user publishing.
 - MongoDB and Firestore integrations have different implementation coverage.
 - Browser print/PDF output can vary between browsers.

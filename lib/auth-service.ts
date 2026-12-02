@@ -298,7 +298,10 @@ async function socialSignIn(provider: AuthProvider, label: string, providerId: s
 
 export const signInWithGoogle = () => socialSignIn(googleProvider, 'Google', 'google.com');
 export const signInWithGithub = () => socialSignIn(githubProvider, 'GitHub', 'github.com');
-export const signInWithLinkedIn = () => socialSignIn(getLinkedInProvider(), 'LinkedIn', 'linkedin.com');
+export function signInWithLinkedIn() {
+  const provider = getLinkedInProvider();
+  return socialSignIn(provider, 'LinkedIn', provider.providerId);
+}
 
 export async function signOutUser() {
   notifyAuthListeners(null);

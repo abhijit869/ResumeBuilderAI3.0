@@ -217,6 +217,18 @@
 }
 
 @media (max-width: 620px) {
+  .rb-actions { gap: 7px; margin-top: 16px; }
+  .rb-button { min-height: 40px; padding-inline: 11px; gap: 6px; }
+  .rb-button svg { width: 16px; height: 16px; }
+  .rb-header-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; }
+  .rb-header-inner .rb-brand { gap: 6px; font-size: .9rem; }
+  .rb-mark { width: 32px; height: 32px; }
+  .rb-button-small { min-height: 36px; padding-inline: 8px; font-size: .76rem; }
+  .rb-hero .rb-actions .rb-button { padding-inline: 9px; font-size: .8rem; }
+  .rb-text-button { min-height: 36px; }
+  .rb-nav { gap: 3px; }
+  .rb-nav a { padding-inline: 5px; font-size: .77rem; }
+  .rb-panel .rb-actions { margin-top: 12px; }
   .rb-hero, .rb-work-grid, .rb-tools { grid-template-columns: minmax(0, 1fr); }
   .rb-hero { padding-block: 37px; }
   .rb-hero h1 { font-size: clamp(3.2rem, 13vw, 4.9rem); }

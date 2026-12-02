@@ -18,10 +18,10 @@ export default function HomePage() {
           <p>Build a resume from your real work, see how it lines up with a job posting, and know what to verify before you apply.</p>
           <div className="rb-actions">
             <Link className="rb-button" href="/dashboard?tab=editor" prefetch={false}>
-              Build my resume <ArrowRight size={18} aria-hidden="true" />
+              Build resume <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <Link className="rb-button rb-button-light" href="/ats-checker">
-              Check a resume <ScanText size={19} aria-hidden="true" />
+              Check resume <ScanText size={19} aria-hidden="true" />
             </Link>
           </div>
           <div className="rb-local-note"><ShieldCheck size={17} aria-hidden="true" /> Try the checker and student tools in your browser, with no account.</div>

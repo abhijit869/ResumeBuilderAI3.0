@@ -111,6 +111,17 @@ const AtsCheckerAdvancedTab = dynamic(() => import('./dashboard/AtsCheckerAdvanc
 
 export type DashboardTab = DashboardNavTab;
 
+const editorSections = [
+  { id: 'personal', label: 'Contact and summary', icon: User },
+  { id: 'experience', label: 'Experience', icon: Briefcase },
+  { id: 'education', label: 'Education', icon: GraduationCap },
+  { id: 'skills', label: 'Skills', icon: FlaskConical },
+  { id: 'extended', label: 'Projects and more', icon: Layers },
+  { id: 'design', label: 'Layout and style', icon: LayoutGrid },
+] as const;
+type EditorSection = (typeof editorSections)[number]['id'];
+
+
 interface DashboardViewProps {
   user: { name: string; email: string; plan: string; deviceOnly?: boolean };
   uiTheme: 'light' | 'dark';
@@ -182,9 +193,7 @@ export function DashboardView({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Editor section state (now includes 'extended' for Projects, Certs, Languages, Awards, Volunteering, Publications, Custom, and Reordering)
-  const [editorSection, setEditorSection] = useState<
-    'personal' | 'experience' | 'education' | 'skills' | 'extended' | 'design'
-  >('personal');
+  const [editorSection, setEditorSection] = useState<EditorSection>('personal');
   const [zoomPercent, setZoomPercent] = useState<number>(100);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -1024,7 +1033,7 @@ export function DashboardView({
         />
 
         {/* Main View Area */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0 w-full text-slate-900 dark:text-slate-100">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 min-w-0 w-full text-slate-900 dark:text-slate-100">
           {/* VIEW 1: DASHBOARD OVERVIEW */}
           {activeTab === 'overview' && (
             <DashboardOverviewTab
@@ -1176,7 +1185,7 @@ export function DashboardView({
                 {/* Left Editor Controls (5 cols) */}
                 <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
                   {/* Top Undo / Redo / Snapshot / Autosave Strip */}
-                  <div className="px-4 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 bg-slate-900 px-2.5 py-2 text-xs text-white sm:gap-2 sm:px-4 sm:py-2.5">
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -1210,18 +1219,15 @@ export function DashboardView({
                     </span>
                   </div>
 
-                  {/* 6 Editor Section Tabs (2x3 Balanced Grid for Clear Visibility) */}
-                  <div className="border-b border-slate-200 bg-slate-50/80 p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        { id: 'personal', label: 'Contact Info', icon: User },
-                        { id: 'experience', label: 'Experience', icon: Briefcase },
-                        { id: 'education', label: 'Education', icon: GraduationCap },
-                        { id: 'skills', label: 'Skills', icon: FlaskConical },
-                        { id: 'extended', label: 'More (7)', icon: Layers },
-                        { id: 'design', label: 'Layout & Style', icon: LayoutGrid },
-                      ] as const
-                    ).map((sec) => {
+                  <label className="block border-b border-slate-200 bg-slate-50 p-2 sm:hidden">
+                    <span className="sr-only">Editor section</span>
+                    <select value={editorSection} onChange={(event) => setEditorSection(event.target.value as EditorSection)}
+                      className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-base text-slate-900">
+                      {editorSections.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </label>
+                  <div className="hidden grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-50/80 p-2.5 sm:grid">
+                    {editorSections.map((sec) => {
                       const Icon = sec.icon;
                       const active = editorSection === sec.id;
                       return (
@@ -1236,14 +1242,14 @@ export function DashboardView({
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
-                          <span>{sec.label}</span>
+                          <span className="min-w-0 truncate">{sec.label}</span>
                         </button>
                       );
                     })}
                   </div>
 
                   {/* Section Form Body */}
-                  <div className="p-5 space-y-5 max-h-[75vh] overflow-y-auto">
+                  <div className="rb-editor-form space-y-4 p-3 sm:max-h-[75vh] sm:space-y-5 sm:overflow-y-auto sm:p-5">
                     {editorSection === 'personal' && (
                       <div className="space-y-4">
                         <div>
@@ -2382,9 +2388,9 @@ export function DashboardView({
                 </div>
 
                 {/* Right Live A4/Letter Canvas Preview + Export Validator Toolbar (7 cols) */}
-                <div className="xl:col-span-7 space-y-3">
-                  <div className="bg-white rounded-2xl border border-slate-200/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-                    <div className="flex items-center gap-2">
+                <div className="min-w-0 space-y-3 xl:col-span-7">
+                  <div className="bg-white rounded-2xl border border-slate-200/90 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 sm:px-3.5 sm:py-2.5 shadow-2xs">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="text-xs font-mono font-bold text-emerald-800 tabular-nums whitespace-nowrap">
                         Readiness: {activeResume.atsScore}/100
                       </span>
@@ -2437,10 +2443,11 @@ export function DashboardView({
                       <button
                         type="button"
                         onClick={() => handleDownloadPdf(activeResume)}
+                        aria-label="Download as PDF"
                         className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
                       >
                         <Printer className="w-3.5 h-3.5" />
-                        <span>Download as PDF</span>
+                        <span className="sm:hidden">PDF</span><span className="hidden sm:inline">Download as PDF</span>
                       </button>
                     </div>
                   </div>
@@ -2476,7 +2483,7 @@ export function DashboardView({
               activeResume={activeResume}
               onSelectResume={onSelectResume}
               onOpenEditorSection={(sec) => {
-                setEditorSection(sec as any);
+                setEditorSection(editorSections.find(({ id }) => id === sec)?.id ?? 'personal');
                 onChangeTab("editor");
               }}
               isDark={isDark}
