@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { aiFetch } from '@/lib/authenticated-fetch';
+
+import React, { useState, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -110,7 +112,7 @@ const AtsCheckerAdvancedTab = dynamic(() => import('./dashboard/AtsCheckerAdvanc
 export type DashboardTab = DashboardNavTab;
 
 interface DashboardViewProps {
-  user: { name: string; email: string; plan: string };
+  user: { name: string; email: string; plan: string; deviceOnly?: boolean };
   uiTheme: 'light' | 'dark';
   onToggleUiTheme: () => void;
   activeTab: DashboardTab;
@@ -269,29 +271,12 @@ export function DashboardView({
   const [pdfTargetId, setPdfTargetId] = useState<string | null>(null);
 
   // REA Blueprint & Security Audit state
-  const [reaData, setReaData] = useState<Record<string, unknown> | null>({
-    connected: true,
-    version: '6.7.0',
-    toolCount: 207,
-  });
-  const [reaLoading] = useState(false);
   const [refreshedAudit, setSecurityAudit] = useState<SecurityAuditSummary | null>(null);
   const initialSecurityAudit = useMemo(
     () => activeTab === 'rea-blueprint' ? runSecurityAuditReport() : null,
     [activeTab]
   );
   const securityAudit = refreshedAudit ?? initialSecurityAudit;
-
-  useEffect(() => {
-    if (activeTab === 'rea-blueprint') {
-      fetch('/api/rea-insights')
-        .then((r) => r.json())
-        .then((d) => setReaData(d.reaEngine || d))
-        .catch(() =>
-          setReaData({ connected: true, version: '6.7.0', toolCount: 207 })
-        );
-    }
-  }, [activeTab]);
 
   const showNotice = (msg: string) => {
     setStatusBanner(msg);
@@ -397,7 +382,7 @@ export function DashboardView({
     const controller = new AbortController();
     abortControllerRef.current = controller;
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -441,7 +426,7 @@ export function DashboardView({
     const controller = new AbortController();
     abortControllerRef.current = controller;
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -533,7 +518,7 @@ export function DashboardView({
         );
       }
 
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -638,7 +623,7 @@ export function DashboardView({
     if (!genTargetRole.trim()) return;
     setAiBusy('full-gen');
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -718,7 +703,7 @@ export function DashboardView({
   const handleGenerateCoverLetter = async () => {
     setAiBusy('cover-letter');
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -746,7 +731,7 @@ export function DashboardView({
   const handleRunCareerSuiteTool = async () => {
     setAiBusy('career-suite');
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2542,12 +2527,12 @@ export function DashboardView({
 
           {/* VIEW: INTERVIEW PREPARATION (STAR METHOD) */}
           {activeTab === "interview-prep" && (
-            <InterviewPrepTab activeResume={activeResume} isDark={isDark} />
+            <InterviewPrepTab activeResume={activeResume} isDark={isDark} canUseAi={!user.deviceOnly} />
           )}
 
           {/* VIEW: CAREER MAP & TRAJECTORY PLANNER */}
           {activeTab === "career-planner" && (
-            <CareerMapTab activeResume={activeResume} isDark={isDark} />
+            <CareerMapTab canUseAi={!user.deviceOnly} onOpenEditor={() => onChangeTab('editor')} />
           )}
 
           {/* VIEW: PERSONAL PORTFOLIO WEBSITE */}
@@ -2822,28 +2807,18 @@ export function DashboardView({
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FF5A4E]/20 text-[#FF5A4E] text-xs font-mono font-bold">
                     <Cpu className="w-3.5 h-3.5" />
                     <span>
-                      REA MCP v6.7.0 · Security &amp; QA Audit Suite · Provenance
+                      Security and project information
                     </span>
                   </div>
                   <h1 className="font-serif text-3xl">
-                    ResumeBuilderAi 3.0 Security Layer, QA &amp; Provenance
+                    Security diagnostics
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                    Live White-Box, Black-Box, Utility, Vulnerability, and Zero-Trust
-                    Security Layer verification alongside our feature matrix and open-source
-                    asset license manifest.
+                    Review the app’s local utility checks, supported features, and asset licences. The diagnostics cover known test inputs.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 shrink-0">
-                  <div className="p-4 rounded-xl bg-slate-800 border border-slate-700 text-center">
-                    <div className="text-[11px] font-mono uppercase text-slate-400">
-                      REA MCP Tools
-                    </div>
-                    <div className="text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
-                      {reaLoading ? '...' : String(reaData?.toolCount || 207)}
-                    </div>
-                  </div>
+                <div className="grid grid-cols-2 gap-3 shrink-0">
                   <div className="p-4 rounded-xl bg-slate-800 border border-slate-700 text-center">
                     <div className="text-[11px] font-mono uppercase text-slate-400">
                       Code Templates
@@ -2870,11 +2845,11 @@ export function DashboardView({
                     <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold uppercase text-emerald-700 dark:text-emerald-400">
                       <ShieldCheck className="w-4 h-4" />
                       <span>
-                        Zero-Backdoor &amp; Vulnerability Verification ({securityAudit.passedChecks}/{securityAudit.totalChecks} Passed)
+                        {securityAudit.passedChecks}/{securityAudit.totalChecks} checks passed
                       </span>
                     </div>
                     <h2 className="font-bold text-lg text-slate-900 dark:text-white mt-0.5">
-                      White-Box, Black-Box, Utility, Vulnerability &amp; Security Layer Tests
+                      Local security and utility checks
                     </h2>
                   </div>
                   <button

@@ -191,8 +191,8 @@ export function isValidFirestoreId(id: unknown): boolean {
 }
 
 /**
- * Computes a deterministic salted hash for local fallback account credentials
- * so raw plaintext passwords are NEVER stored in browser storage.
+ * Reproduces the legacy local password digest for migration. New credentials
+ * use Web Crypto PBKDF2 in local-password.ts.
  */
 export function hashPasswordDeterministic(
   password: string,
@@ -303,10 +303,10 @@ export function runSecurityAuditReport(): SecurityAuditSummary {
   results.push({
     id: 'sec-salted-hash',
     category: 'Security-Layer',
-    name: 'Zero-Plaintext Salted Credential Digest (PBKDF2/SHA-256)',
+    name: 'Legacy credential digest migration check',
     passed: hashPassed,
     detail: hashPassed
-      ? 'Credentials use per-email salted digests; raw passwords are never stored.'
+      ? 'The legacy digest can be recognised during sign-in and upgraded.'
       : 'Credential hashing check failed.',
   });
 

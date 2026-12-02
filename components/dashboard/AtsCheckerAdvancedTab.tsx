@@ -1,5 +1,7 @@
 'use client';
 
+import { aiFetch } from '@/lib/authenticated-fetch';
+
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   ShieldCheck,
@@ -138,7 +140,7 @@ export function AtsCheckerAdvancedTab({
   const handleRunAiTailoring = async () => {
     setIsAiTailoring(true);
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

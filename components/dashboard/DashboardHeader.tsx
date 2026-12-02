@@ -18,7 +18,7 @@ import {
 import { ResumeDocument } from '@/lib/resume-engine';
 
 interface DashboardHeaderProps {
-  user: { name: string; email: string; plan: string };
+  user: { name: string; email: string; plan: string; deviceOnly?: boolean };
   uiTheme: 'light' | 'dark';
   onToggleUiTheme: () => void;
   resumes: ResumeDocument[];
@@ -118,7 +118,7 @@ export function DashboardHeader({
 
           <div className="hidden md:flex items-center gap-1.5 text-xs text-slate-500 font-medium">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Workspace Cloud</span>
+            <span>{user.deviceOnly ? 'Device-only workspace' : 'Firebase workspace'}</span>
           </div>
         </div>
 

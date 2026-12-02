@@ -1,4 +1,5 @@
 import { authenticateRequest } from '@/lib/server-auth';
+import { readRequestJson } from '@/lib/read-request-json';
 import { NextRequest, NextResponse } from 'next/server';
 import { logMongoAuthRecord, logMongoAuditEvent } from '@/lib/services/mongodb-service';
 import { isMongoConfigured } from '@/lib/mongodb';
@@ -13,6 +14,7 @@ const ALLOWED_ACTIONS: Record<string, AuthAction> = {
   login: 'login',
   logout: 'logout',
   signup: 'login',
+  account_created: 'login',
   token_refresh: 'token_refresh',
   failed_attempt: 'failed_attempt',
   password_reset: 'password_reset',
@@ -27,10 +29,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== 'object') {
-      return NextResponse.json({ recorded: false, error: 'Invalid JSON payload' }, { status: 400 });
-    }
+    const body = await readRequestJson(req, 8 * 1024);
+    if (body instanceof Response) return body;
 
     if (typeof body.userId !== 'string' || typeof body.action !== 'string') {
       return NextResponse.json(
@@ -49,7 +49,10 @@ export async function POST(req: NextRequest) {
     // Input sanitization and bounds checking
     if (rawUserId !== identity.uid) return NextResponse.json({ error: 'User identity mismatch.' }, { status: 403 });
     const userId = identity.uid;
-    const action: AuthAction = ALLOWED_ACTIONS[rawAction] || 'login';
+    if (!Object.hasOwn(ALLOWED_ACTIONS, rawAction)) {
+      return NextResponse.json({ recorded: false, error: 'Invalid auth event action.' }, { status: 400 });
+    }
+    const action = ALLOWED_ACTIONS[rawAction];
     const status: AuthStatus = body.status === 'failure' || body.status === 'failed' ? 'failure' : 'success';
     const sessionId = sanitizeUntrustedPromptInput(String(body.sessionId || `sess_${Date.now()}`), 128);
     const provider = sanitizeUntrustedPromptInput(String(body.provider || 'email'), 64);
@@ -77,10 +80,10 @@ export async function POST(req: NextRequest) {
     });
 
     // Record high-level audit trail
-    if (action === 'login' || action === 'logout' || action === 'password_reset') {
+    if (action === 'login') {
       await logMongoAuditEvent({
         userId,
-        action: action === 'login' ? 'account_login' : 'password_changed',
+        action: 'account_login',
         ipHash: ipAddress.slice(0, 10),
         userAgent,
         metadata: { provider, status },

@@ -1,5 +1,7 @@
 'use client';
 
+import { aiFetch } from '@/lib/authenticated-fetch';
+
 import React, { useState } from 'react';
 import {
   FileUp,
@@ -90,7 +92,7 @@ export function LinkedInImportModal({
     applyParsedProfileToReview(localResolved);
     setFetchingUrl(true);
     try {
-      const response = await fetch('/api/ai/resume', {
+      const response = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

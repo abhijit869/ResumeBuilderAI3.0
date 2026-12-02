@@ -132,7 +132,7 @@ export function DashboardSidebar({
         },
         {
           id: 'career-planner',
-          label: 'Career Map Planner',
+          label: 'Career Path Finder',
           icon: Compass,
         },
       ],

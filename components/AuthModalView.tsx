@@ -54,6 +54,8 @@ export function AuthModalView({
     'google' | 'linkedin' | 'github' | null
   >(null);
   const [resetSent, setResetSent] = useState(false);
+  const [deviceOnly, setDeviceOnly] = useState(false);
+  const localEmailMode = process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED === 'false';
   const [copiedDomain, setCopiedDomain] = useState(false);
 
   const handleSocialAuth = async (
@@ -86,7 +88,7 @@ export function AuthModalView({
       const msg = err instanceof Error ? err.message : 'Social sign-in failed';
       if (msg.includes('network-request-failed')) {
         setErrorMsg(
-          'Network connection to authentication provider timed out. Switched to verified offline authentication.'
+          'The authentication provider timed out. Please try again.'
         );
       } else {
         setErrorMsg(msg);
@@ -154,7 +156,7 @@ export function AuthModalView({
       if (mode === 'signup') {
         user = await signUpUser(email, password, fullName);
       } else {
-        user = await signInUser(email, password);
+        user = await signInUser(email, password, deviceOnly);
       }
       // Record session to MongoDB Atlas in background
       authenticatedFetch('/api/auth/record', {
@@ -189,7 +191,7 @@ export function AuthModalView({
         setErrorMsg('No account found with this email. Please sign up first.');
       } else if (msg.includes('network-request-failed')) {
         setErrorMsg(
-          'Network request to authentication server timed out. Offline authenticated profile activated.'
+          'The authentication server timed out. Your session has not changed.'
         );
       } else {
         setErrorMsg(msg);
@@ -385,20 +387,6 @@ export function AuthModalView({
                 <p>3. Paste your domain and click <strong>Save</strong>.</p>
               </div>
 
-              <div className="pt-1 flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('demo.candidate@resumegpt.io');
-                    setPassword('DemoPass2026!Secure');
-                    setErrorMsg(null);
-                  }}
-                  className="w-full py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  <span>Auto-fill Demo Credentials Below</span>
-                </button>
-              </div>
             </div>
           ) : errorMsg ? (
             <div
@@ -416,8 +404,7 @@ export function AuthModalView({
               role="status"
               className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
             >
-              Password reset link prepared for <strong>{email}</strong>. Check
-              your inbox or proceed to login.
+              If the address belongs to a cloud account, check your inbox for a reset link.
             </div>
           )}
 
@@ -581,7 +568,7 @@ export function AuthModalView({
                   >
                     Password
                   </label>
-                  {mode === 'login' && (
+                  {mode === 'login' && !localEmailMode && !deviceOnly && (
                     <button
                       type="button"
                       onClick={() => {
@@ -652,6 +639,15 @@ export function AuthModalView({
               </label>
             )}
 
+            {localEmailMode && mode !== 'reset' && (
+              <p className="text-xs text-slate-600">Email accounts on this build are device-only. Drafts stay in this browser, and Gemini requires a cloud sign-in.</p>
+            )}
+            {!localEmailMode && mode === 'login' && (
+              <label className="flex items-start gap-2 text-xs text-slate-600">
+                <input type="checkbox" checked={deviceOnly} onChange={(event) => setDeviceOnly(event.target.checked)} />
+                Open an existing device-only workspace on this browser
+              </label>
+            )}
             <button
               type="submit"
               disabled={loading || Boolean(socialLoading)}
@@ -724,7 +720,7 @@ export function AuthModalView({
           <span>•</span>
           <span>Private Document Isolation</span>
           <span>•</span>
-          <span>Zero-Trust Client Access Control</span>
+          <span>Firebase cloud sign-in</span>
         </div>
       </div>
     </div>

@@ -13,13 +13,14 @@ import {
   Check,
   Send,
   Building,
-  Target,
 } from 'lucide-react';
 import { ResumeDocument } from '@/lib/resume-engine';
+import { MockInterview } from './MockInterview';
 
 interface InterviewPrepTabProps {
   activeResume: ResumeDocument;
   isDark?: boolean;
+  canUseAi: boolean;
 }
 
 interface QuestionItem {
@@ -91,9 +92,7 @@ const DEFAULT_QUESTIONS: QuestionItem[] = [
   },
 ];
 
-export function InterviewPrepTab({ activeResume, isDark }: InterviewPrepTabProps) {
-  const [targetCompany, setTargetCompany] = useState('Google');
-  const [targetRole, setTargetRole] = useState(activeResume.personalInfo.jobTitle || 'Senior Software Engineer');
+export function InterviewPrepTab({ activeResume, isDark, canUseAi }: InterviewPrepTabProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [expandedId, setExpandedId] = useState<string>('q-1');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -132,21 +131,13 @@ export function InterviewPrepTab({ activeResume, isDark }: InterviewPrepTabProps
             Interview Preparation & STAR Answers
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Grounded behavioral responses, architectural deep-dives, and reverse questions tailored to your experience.
+            Practice using your own experience, then browse sample STAR answers and questions to ask an interviewer.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div
-            className={`px-3 py-1.5 rounded-xl border text-xs font-mono flex items-center gap-1.5 ${
-              isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
-            }`}
-          >
-            <Target className="w-3.5 h-3.5 text-[#FF5A4E]" />
-            <span>Target: {targetRole}</span>
-          </div>
-        </div>
       </div>
+      <MockInterview suggestedRole={activeResume.personalInfo.jobTitle} canUseAi={canUseAi} />
+      <h2 className="px-1 font-serif text-2xl font-bold">STAR examples</h2>
 
       {/* Category Pills Filter */}
       <div className="flex flex-wrap items-center gap-2">
@@ -183,6 +174,7 @@ export function InterviewPrepTab({ activeResume, isDark }: InterviewPrepTabProps
               <button
                 type="button"
                 onClick={() => setExpandedId(isExpanded ? '' : item.id)}
+                aria-expanded={isExpanded}
                 className="w-full p-5 sm:p-6 text-left flex items-start justify-between gap-4 transition hover:bg-slate-50/50 dark:hover:bg-slate-800/40"
               >
                 <div className="space-y-1.5">
@@ -285,7 +277,7 @@ export function InterviewPrepTab({ activeResume, isDark }: InterviewPrepTabProps
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5 text-[#FF5A4E]" />
-                        <span>Recommended Verbatim Delivery</span>
+                        <span>Fictional example answer</span>
                       </span>
                       <button
                         type="button"

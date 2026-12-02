@@ -82,43 +82,38 @@ test('runSecurityAuditReport reports 100% passing automated test suite', () => {
   assert.ok(report.totalChecks >= 8);
 });
 
-test('Authentication layer handles Firebase network request failures gracefully with secure local fallback', async () => {
-  const {
-    signUpUser,
-    signInUser,
-    signInWithGoogle,
-    signInWithGithub,
-    signInWithLinkedIn,
-    sendPasswordReset,
-  } = await import('./auth-service');
+test('device-only login requires a pre-existing account and its password', async () => {
+  const { signUpUser, signInUser, sendPasswordReset } = await import('./auth-service');
+  const previous = process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED;
+  process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED = 'false';
+  try {
+    const email = 'candidate@example.test';
+    const password = 'PracticePassword123!';
+    await assert.rejects(signInUser(email, password), /invalid-credential/);
+    const account = await signUpUser(email, password, 'Example Candidate');
+    assert.equal(account.deviceOnly, true);
+    assert.equal((await signInUser(email, password)).uid, account.uid);
+    await assert.rejects(signInUser(email, 'WrongPassword99'), /invalid-credential/);
+    await assert.rejects(sendPasswordReset(email), /device-only/);
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED;
+    else process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED = previous;
+  }
+});
 
-  const testEmail = `candidate-${Date.now()}@resumebuilder.local`;
-  const testPassword = 'SecurePassword123#Valid';
+test('new local passwords use unique salts and legacy hashes upgrade after verification', async () => {
+  const { hashLocalPassword, verifyLocalPassword } = await import('./local-password');
+  const password = 'PracticePassword123!';
+  const email = 'legacy@example.test';
+  const first = await hashLocalPassword(password);
+  const second = await hashLocalPassword(password);
+  assert.match(first, /^pbkdf2-sha256-v2\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+  assert.notEqual(first, second);
 
-  // 1. Sign up resilient fallback
-  const registered = await signUpUser(testEmail, testPassword, 'Candidate Resilience');
-  assert.equal(registered.email, testEmail);
-  assert.equal(registered.displayName, 'Candidate Resilience');
-
-  // 2. Sign in resilient fallback
-  const loggedIn = await signInUser(testEmail, testPassword);
-  assert.equal(loggedIn.email, testEmail);
-  assert.ok(loggedIn.uid);
-
-  // 3. Social auth resilient fallbacks
-  const googleUser = await signInWithGoogle();
-  assert.ok(googleUser.email);
-  assert.equal(googleUser.providerId, 'google.com');
-
-  const githubUser = await signInWithGithub();
-  assert.ok(githubUser.email);
-  assert.equal(githubUser.providerId, 'github.com');
-
-  const linkedinUser = await signInWithLinkedIn();
-  assert.ok(linkedinUser.email);
-  assert.equal(linkedinUser.providerId, 'linkedin.com');
-
-  // 4. Password reset resilient fallback
-  const resetRes = await sendPasswordReset(testEmail);
-  assert.equal(resetRes.success, true);
+  const legacy = hashPasswordDeterministic(password, email);
+  const result = await verifyLocalPassword(password, email, legacy);
+  assert.equal(result.valid, true);
+  assert.match(result.replacement ?? '', /^pbkdf2-sha256-v2/);
+  assert.equal((await verifyLocalPassword(password, email, result.replacement || '')).valid, true);
+  assert.equal((await verifyLocalPassword('WrongPassword99', email, legacy)).valid, false);
 });

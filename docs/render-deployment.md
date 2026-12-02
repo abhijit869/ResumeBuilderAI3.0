@@ -44,13 +44,12 @@ BASE_URL=https://YOUR-SERVICE.onrender.com npm run test:api
 ```
 
 `/api/health` is process liveness and is Render's health-check target.
-`/api/db/health` reports database diagnostics: require `connected: true`, not
-merely HTTP 200. A green Render health check does not prove Firebase, Atlas, or
+`/api/db/health` reports connection status. Expect `connected: true` when MongoDB is configured. Initialise indexes for a fresh database using `npm run db:seed -- --indexes-only`. A green Render health check does not prove Firebase, Atlas, or
 Gemini is configured correctly.
 
 In a browser, verify a real Firebase sign-in, create and edit a resume, reload it,
 sign in from another browser to check cloud persistence, export PDF/text/JSON,
-generate a cover letter and AI rewrite, and open a published portfolio while
+generate a cover letter and AI rewrite, complete a Gemini coaching round, and open a published portfolio while
 signed out. Check mobile layout and the browser console. Local fallback success
 does not establish that external integrations are working.
 

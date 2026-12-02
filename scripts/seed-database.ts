@@ -29,7 +29,8 @@ async function seed() {
   console.log(`✅ [Cloud DB Seed] Connected to MongoDB Atlas (Database: ${db.databaseName})`);
 
   console.log('🔨 [DB Seed] Initializing indexes across all collections...');
-  await initializeMongoIndexes();
+  if (!await initializeMongoIndexes()) throw new Error('MongoDB index initialisation failed.');
+  if (process.argv.includes('--indexes-only')) return;
 
   // 1. Seed Demo User
   console.log('👤 [DB Seed] Upserting default demo user...');

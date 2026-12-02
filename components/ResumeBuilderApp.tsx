@@ -539,6 +539,7 @@ export function ResumeBuilderApp({
             name: user.displayName,
             email: user.email,
             plan: user.plan,
+            deviceOnly: user.deviceOnly,
           }}
           uiTheme={uiTheme}
           onToggleUiTheme={handleToggleUiTheme}
