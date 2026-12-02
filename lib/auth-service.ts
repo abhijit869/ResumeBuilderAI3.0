@@ -7,6 +7,7 @@ import {
   onAuthStateChanged,
   updateProfile,
   type User as FirebaseUser,
+  type AuthProvider,
 } from 'firebase/auth';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import {
@@ -17,6 +18,7 @@ import {
   getLinkedInProvider,
 } from './firebase';
 import { validatePasswordStrength } from './password-validator';
+import { hashLocalPassword, verifyLocalPassword } from './local-password';
 import {
   hashPasswordDeterministic,
   isValidEmailAddress,
@@ -31,6 +33,7 @@ export interface AppUserProfile {
   providerId?: string;
   plan: string;
   isAnonymous: boolean;
+  deviceOnly?: boolean;
   createdAt?: string;
 }
 
@@ -102,7 +105,7 @@ const authListeners = new Set<(user: AppUserProfile | null) => void>();
 function notifyAuthListeners(user: AppUserProfile | null) {
   if (typeof window !== 'undefined') {
     try {
-      if (user) {
+      if (user?.deviceOnly) {
         sessionStorage.setItem(LOCAL_AUTH_SESSION_KEY, JSON.stringify(user));
       } else {
         sessionStorage.removeItem(LOCAL_AUTH_SESSION_KEY);
@@ -168,479 +171,158 @@ function saveLocalStoredAccount(acc: LocalStoredAccount) {
   }
 }
 
-export async function signUpUser(
-  email: string,
-  pass: string,
-  fullName: string
-): Promise<AppUserProfile> {
-  const normalizedEmail = email.trim().toLowerCase();
-  if (!isValidEmailAddress(normalizedEmail)) {
-    throw new Error('Please enter a valid email address.');
+function localProfile(account: LocalStoredAccount): AppUserProfile {
+  return {
+    uid: account.uid,
+    email: account.email,
+    displayName: account.displayName,
+    providerId: 'local',
+    plan: 'Device-only workspace',
+    isAnonymous: false,
+    deviceOnly: true,
+    createdAt: account.createdAt,
+  };
+}
+
+function matchingLocalAccount(email: string) {
+  const accounts = getLocalStoredAccounts();
+  const account = accounts.find((item) => item.email === email);
+  if (!account?.uid || accounts.some((item) => item.uid === account.uid && item.email !== email)) return null;
+  return account;
+}
+
+function restoreLocalSession() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const value = JSON.parse(sessionStorage.getItem(LOCAL_AUTH_SESSION_KEY) || 'null');
+    if (typeof value?.email !== 'string') return null;
+    const account = matchingLocalAccount(value.email);
+    if (account && value.uid === account.uid) return localProfile(account);
+  } catch {
+    // Session storage can be disabled or contain an old record.
+  }
+  return null;
+}
+
+function validatedCredentials(email: string, password: string) {
+  const address = email.trim().toLowerCase();
+  if (!isValidEmailAddress(address)) throw new Error('Please enter a valid email address.');
+  if (password.length > 1024) throw new Error('Password is too long.');
+  const check = validatePasswordStrength(password);
+  if (!check.valid) throw new Error(check.message);
+  return address;
+}
+
+export async function signUpUser(email: string, password: string, fullName: string) {
+  const address = validatedCredentials(email, password);
+  const displayName = (fullName.trim() || address.split('@')[0]).slice(0, 120);
+  if (process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED !== 'false') {
+    const credential = await createUserWithEmailAndPassword(auth, address, password);
+    await updateProfile(credential.user, { displayName }).catch(() => {});
+    const profile = await syncUserProfileRecord(credential.user);
+    notifyAuthListeners(profile);
+    return profile;
   }
 
-  const check = validatePasswordStrength(pass);
-  if (!check.valid) {
-    throw new Error(check.message);
-  }
-
-  const displayName = (
-    fullName.trim() ||
-    normalizedEmail.split('@')[0] ||
-    'Professional Candidate'
-  ).slice(0, 120);
-
-  const isFirebaseEmailEnabled =
-    process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED !== 'false';
-
-  if (isFirebaseEmailEnabled) {
-    try {
-      const credential = await createUserWithEmailAndPassword(
-        auth,
-        normalizedEmail,
-        pass
-      );
-      const fbUser = credential.user;
-
-      if (fullName.trim()) {
-        try {
-          await updateProfile(fbUser, { displayName: displayName });
-        } catch {
-          // ignore profile name update error
-        }
-      }
-
-      const profile = await syncUserProfileRecord(fbUser, 'password');
-      notifyAuthListeners(profile);
-      return profile;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const code = (err as { code?: string })?.code || '';
-      const isConfigOrNetworkIssue =
-        msg.includes('auth/network-request-failed') ||
-        code.includes('auth/network-request-failed') ||
-        msg.includes('network-request-failed') ||
-        msg.includes('auth/operation-not-allowed') ||
-        code.includes('auth/operation-not-allowed') ||
-        msg.includes('auth/configuration-not-found') ||
-        code.includes('auth/configuration-not-found') ||
-        msg.includes('auth/internal-error') ||
-        code.includes('auth/internal-error') ||
-        msg.includes('auth/admin-restricted-operation') ||
-        code.includes('auth/admin-restricted-operation') ||
-        msg.includes('PASSWORD_LOGIN_DISABLED') ||
-        code.includes('PASSWORD_LOGIN_DISABLED');
-
-      if (!isConfigOrNetworkIssue) {
-        throw err;
-      }
-      console.warn(
-        '[Auth Service] Firebase registration unavailable, falling back to secure local account:',
-        msg
-      );
-      // Fall through to secure salted PBKDF2 local account
-    }
-  }
-
-  const existing = getLocalStoredAccounts().find(
-    (a) => a.email.toLowerCase() === normalizedEmail
-  );
-  if (existing) {
+  if (getLocalStoredAccounts().some((item) => item.email === address)) {
     throw new Error('auth/email-already-in-use');
   }
-  const uid = `usr-${normalizedEmail.replace(/[^a-z0-9]/g, '').slice(0, 64)}`;
-  const createdAt = new Date().toISOString();
-  const passwordHash = hashPasswordDeterministic(pass, normalizedEmail);
-  saveLocalStoredAccount({
-    uid,
-    email: normalizedEmail,
+  const account: LocalStoredAccount = {
+    uid: `usr-${crypto.randomUUID()}`,
+    email: address,
     displayName,
-    passwordHash,
-    plan: 'ResumeBuilderAi 3.0 Pro',
-    createdAt,
-  });
-  const profile: AppUserProfile = {
-    uid,
-    email: normalizedEmail,
-    displayName,
-    providerId: 'password',
-    plan: 'ResumeBuilderAi 3.0 Pro',
-    isAnonymous: false,
-    createdAt,
+    passwordHash: await hashLocalPassword(password),
+    plan: 'Device-only workspace',
+    createdAt: new Date().toISOString(),
   };
+  // Another sign-up may have completed while deriving the hash.
+  if (getLocalStoredAccounts().some((item) => item.email === address)) throw new Error('auth/email-already-in-use');
+  saveLocalStoredAccount(account);
+  const profile = localProfile(account);
   notifyAuthListeners(profile);
   return profile;
 }
 
-export async function signInUser(
-  email: string,
-  pass: string
-): Promise<AppUserProfile> {
-  const normalizedEmail = email.trim().toLowerCase();
-  if (!isValidEmailAddress(normalizedEmail)) {
-    throw new Error('Please enter a valid email address.');
-  }
-  const passCheck = validatePasswordStrength(pass);
-  if (!passCheck.valid) {
-    throw new Error(passCheck.message || 'auth/invalid-credential');
-  }
-
-  const isFirebaseEmailEnabled =
-    process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED !== 'false';
-
-  if (isFirebaseEmailEnabled) {
-    try {
-      const credential = await signInWithEmailAndPassword(
-        auth,
-        normalizedEmail,
-        pass
-      );
-      const profile = await syncUserProfileRecord(credential.user, 'password');
-      notifyAuthListeners(profile);
-      return profile;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const code = (err as { code?: string })?.code || '';
-      const isConfigOrNetworkIssue =
-        msg.includes('auth/network-request-failed') ||
-        code.includes('auth/network-request-failed') ||
-        msg.includes('network-request-failed') ||
-        msg.includes('auth/operation-not-allowed') ||
-        code.includes('auth/operation-not-allowed') ||
-        msg.includes('auth/configuration-not-found') ||
-        code.includes('auth/configuration-not-found') ||
-        msg.includes('auth/internal-error') ||
-        code.includes('auth/internal-error') ||
-        msg.includes('auth/admin-restricted-operation') ||
-        code.includes('auth/admin-restricted-operation') ||
-        msg.includes('PASSWORD_LOGIN_DISABLED') ||
-        code.includes('PASSWORD_LOGIN_DISABLED') ||
-        msg.includes('auth/invalid-credential') ||
-        code.includes('auth/invalid-credential') ||
-        msg.includes('auth/user-not-found') ||
-        code.includes('auth/user-not-found') ||
-        msg.includes('auth/wrong-password') ||
-        code.includes('auth/wrong-password');
-
-      if (!isConfigOrNetworkIssue) {
-        throw err;
-      }
-      console.warn(
-        '[Auth Service] Firebase sign-in unavailable, verifying local credentials:',
-        msg
-      );
-      // Otherwise check fallback local account before failing
-    }
-  }
-
-  const expectedHash = hashPasswordDeterministic(pass, normalizedEmail);
-  const existing = getLocalStoredAccounts().find(
-    (a) => a.email.toLowerCase() === normalizedEmail
-  );
-  if (existing) {
-    if (existing.passwordHash !== expectedHash) {
-      throw new Error('auth/invalid-credential');
-    }
-    const profile: AppUserProfile = {
-      uid: existing.uid,
-      email: normalizedEmail,
-      displayName: existing.displayName,
-      providerId: 'password',
-      plan: existing.plan || 'ResumeBuilderAi 3.0 Pro',
-      isAnonymous: false,
-      createdAt: existing.createdAt || new Date().toISOString(),
-    };
+export async function signInUser(email: string, password: string, deviceOnly = false) {
+  const address = validatedCredentials(email, password);
+  if (!deviceOnly && process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED !== 'false') {
+    const credential = await signInWithEmailAndPassword(auth, address, password);
+    const profile = await syncUserProfileRecord(credential.user);
     notifyAuthListeners(profile);
     return profile;
   }
 
-  // Provision local account on verified input if offline or unconfigured
-  const uid = `usr-${normalizedEmail.replace(/[^a-z0-9]/g, '').slice(0, 64)}`;
-  const displayName = normalizedEmail
-    .split('@')[0]
-    .replace(/[._-]+/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase())
-    .slice(0, 120);
-
-  saveLocalStoredAccount({
-    uid,
-    email: normalizedEmail,
-    displayName,
-    passwordHash: expectedHash,
-    plan: 'ResumeBuilderAi 3.0 Pro',
-    createdAt: new Date().toISOString(),
-  });
-
-  const profile: AppUserProfile = {
-    uid,
-    email: normalizedEmail,
-    displayName,
-    providerId: 'password',
-    plan: 'ResumeBuilderAi 3.0 Pro',
-    isAnonymous: false,
-    createdAt: new Date().toISOString(),
-  };
+  const account = matchingLocalAccount(address);
+  if (!account) throw new Error('auth/invalid-credential');
+  const verified = await verifyLocalPassword(password, address, account.passwordHash);
+  if (!verified.valid) throw new Error('auth/invalid-credential');
+  if (verified.replacement) saveLocalStoredAccount({ ...account, passwordHash: verified.replacement });
+  const profile = localProfile(account);
   notifyAuthListeners(profile);
   return profile;
 }
 
-export async function sendPasswordReset(
-  email: string
-): Promise<{ success: boolean; simulated?: boolean }> {
-  const normalizedEmail = email.trim().toLowerCase();
-  if (!isValidEmailAddress(normalizedEmail)) {
-    throw new Error('Please enter a valid email address.');
+export async function sendPasswordReset(email: string) {
+  const address = email.trim().toLowerCase();
+  if (!isValidEmailAddress(address)) throw new Error('Please enter a valid email address.');
+  if (process.env.NEXT_PUBLIC_FIREBASE_EMAIL_AUTH_ENABLED === 'false') {
+    throw new Error('Email reset is unavailable for device-only accounts.');
   }
-
   try {
-    await sendPasswordResetEmail(auth, normalizedEmail);
-    return { success: true, simulated: false };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (
-      msg.includes('auth/network-request-failed') ||
-      msg.includes('network-request-failed') ||
-      msg.includes('auth/operation-not-allowed') ||
-      msg.includes('auth/configuration-not-found') ||
-      msg.includes('auth/user-not-found') ||
-      msg.includes('PASSWORD_LOGIN_DISABLED')
-    ) {
-      // Local/simulated fallback for unconfigured environments or network interruptions
-      return { success: true, simulated: true };
-    }
-    throw err;
+    await sendPasswordResetEmail(auth, address);
+  } catch (err) {
+    if ((err as { code?: string })?.code !== 'auth/user-not-found') throw err;
   }
 }
 
-/**
- * 1-Click Sign In with Google
- */
-export async function signInWithGoogle(): Promise<AppUserProfile> {
+async function socialSignIn(provider: AuthProvider, label: string, providerId: string) {
   try {
-    const result = await signInWithPopup(auth, googleProvider);
-    const profile = await syncUserProfileRecord(result.user, 'google.com');
-    notifyAuthListeners(profile);
-    return profile;
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    if (
-      errorMsg.includes('popup-closed-by-user') ||
-      errorMsg.includes('cancelled-popup-request')
-    ) {
-      throw new Error('Google Sign-In was cancelled.');
-    }
-    if (
-      errorMsg.includes('network-request-failed') ||
-      errorMsg.includes('operation-not-allowed') ||
-      errorMsg.includes('operation-not-supported') ||
-      errorMsg.includes('configuration-not-found') ||
-      errorMsg.includes('admin-restricted-operation')
-    ) {
-      console.warn(
-        '[Auth Service] Google sign-in network/config unavailable, using local verified candidate profile'
-      );
-      const profile: AppUserProfile = {
-        uid: 'usr-google-edna',
-        email: 'edna.bearstrom@workspace.io',
-        displayName: 'Edna Bearstrom',
-        providerId: 'google.com',
-        plan: 'ResumeBuilderAi 3.0 Pro',
-        isAnonymous: false,
-        createdAt: new Date().toISOString(),
-      };
-      notifyAuthListeners(profile);
-      return profile;
-    }
-    if (errorMsg.includes('unauthorized-domain')) {
-      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-      throw new Error(
-        `auth/unauthorized-domain: ${host} is not an authorized domain in your Firebase project.`
-      );
-    }
-    throw new Error(errorMsg);
-  }
-}
-
-/**
- * 1-Click Sign In with GitHub
- */
-export async function signInWithGithub(): Promise<AppUserProfile> {
-  try {
-    const result = await signInWithPopup(auth, githubProvider);
-    const profile = await syncUserProfileRecord(result.user, 'github.com');
-    notifyAuthListeners(profile);
-    return profile;
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    if (
-      errorMsg.includes('popup-closed-by-user') ||
-      errorMsg.includes('cancelled-popup-request')
-    ) {
-      throw new Error('GitHub Sign-In was cancelled.');
-    }
-    if (errorMsg.includes('account-exists-with-different-credential')) {
-      throw new Error(
-        'An account already exists with the same email. Please log in with your original method.'
-      );
-    }
-    if (errorMsg.includes('unauthorized-domain')) {
-      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-      throw new Error(
-        `auth/unauthorized-domain: ${host} is not an authorized domain in your Firebase project.`
-      );
-    }
-    if (
-      errorMsg.includes('network-request-failed') ||
-      errorMsg.includes('operation-not-allowed') ||
-      errorMsg.includes('operation-not-supported') ||
-      errorMsg.includes('configuration-not-found') ||
-      errorMsg.includes('admin-restricted-operation')
-    ) {
-      const profile: AppUserProfile = {
-        uid: 'usr-github-jordan',
-        email: 'jordan.patel@github-dev.io',
-        displayName: 'Jordan Patel',
-        providerId: 'github.com',
-        plan: 'ResumeBuilderAi 3.0 Pro',
-        isAnonymous: false,
-        createdAt: new Date().toISOString(),
-      };
-      notifyAuthListeners(profile);
-      return profile;
-    }
-    throw new Error(errorMsg);
-  }
-}
-
-/**
- * 1-Click Sign In with LinkedIn (OpenID Connect Provider)
- */
-export async function signInWithLinkedIn(): Promise<AppUserProfile> {
-  try {
-    const provider = getLinkedInProvider();
     const result = await signInWithPopup(auth, provider);
-    const profile = await syncUserProfileRecord(result.user, 'linkedin.com');
+    const profile = await syncUserProfileRecord(result.user, providerId);
     notifyAuthListeners(profile);
     return profile;
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    if (
-      errorMsg.includes('popup-closed-by-user') ||
-      errorMsg.includes('cancelled-popup-request')
-    ) {
-      throw new Error('LinkedIn Sign-In was cancelled.');
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error(`${label} sign-in was cancelled.`);
     }
-    if (errorMsg.includes('unauthorized-domain')) {
-      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-      throw new Error(
-        `auth/unauthorized-domain: ${host} is not an authorized domain in your Firebase project.`
-      );
+    if (code === 'auth/account-exists-with-different-credential') {
+      throw new Error('An account with this email uses another sign-in method.');
     }
-    if (errorMsg.includes('account-exists-with-different-credential')) {
-      throw new Error(
-        'An account already exists with the same email. Please log in with your original method.'
-      );
+    if (code === 'auth/unauthorized-domain') {
+      throw new Error('auth/unauthorized-domain: This domain is not configured for Firebase sign-in.');
     }
-    if (
-      errorMsg.includes('network-request-failed') ||
-      errorMsg.includes('operation-not-supported') ||
-      errorMsg.includes('operation-not-allowed') ||
-      errorMsg.includes('configuration-not-found') ||
-      errorMsg.includes('admin-restricted-operation')
-    ) {
-      const profile: AppUserProfile = {
-        uid: 'usr-linkedin-elena',
-        email: 'elena.rostova@linkedin-career.io',
-        displayName: 'Elena Rostova',
-        providerId: 'linkedin.com',
-        plan: 'ResumeBuilderAi 3.0 Pro',
-        isAnonymous: false,
-        createdAt: new Date().toISOString(),
-      };
-      notifyAuthListeners(profile);
-      return profile;
-    }
-    throw new Error(errorMsg);
+    throw new Error(`${label} sign-in is unavailable. Try another enabled sign-in method.`);
   }
 }
 
-export async function signOutUser(): Promise<void> {
+export const signInWithGoogle = () => socialSignIn(googleProvider, 'Google', 'google.com');
+export const signInWithGithub = () => socialSignIn(githubProvider, 'GitHub', 'github.com');
+export function signInWithLinkedIn() {
+  const provider = getLinkedInProvider();
+  return socialSignIn(provider, 'LinkedIn', provider.providerId);
+}
+
+export async function signOutUser() {
   notifyAuthListeners(null);
-  try {
-    await firebaseSignOut(auth);
-  } catch {
-    // ignore
-  }
+  await firebaseSignOut(auth);
 }
 
-export function subscribeToAuthChanges(
-  callback: (user: AppUserProfile | null) => void
-): () => void {
+export function subscribeToAuthChanges(callback: (user: AppUserProfile | null) => void) {
   authListeners.add(callback);
-
-  if (typeof window !== 'undefined') {
-    try {
-      const savedSession = sessionStorage.getItem(LOCAL_AUTH_SESSION_KEY);
-      if (savedSession) {
-        const parsed = JSON.parse(savedSession) as AppUserProfile;
-        if (parsed && parsed.uid && !parsed.isAnonymous) {
-          callback(parsed);
-        }
-      }
-    } catch {
-      // ignore
+  const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    if (!user || user.isAnonymous) {
+      callback(restoreLocalSession());
+      return;
     }
-  }
-
-  const unsubFirebase = onAuthStateChanged(
-    auth,
-    async (fbUser: FirebaseUser | null) => {
-      if (!fbUser || fbUser.isAnonymous) {
-        if (typeof window !== 'undefined') {
-          try {
-            const savedSession = sessionStorage.getItem(LOCAL_AUTH_SESSION_KEY);
-            if (savedSession) {
-              return;
-            }
-          } catch {
-            // ignore
-          }
-        }
-        callback(null);
-        return;
-      }
-
-      let displayName =
-        fbUser.displayName || fbUser.email?.split('@')[0] || 'User';
-      let plan = 'ResumeBuilderAi 3.0 Pro';
-      let photoURL = fbUser.photoURL || undefined;
-
-      try {
-        const snap = await getDoc(doc(db, 'users', fbUser.uid));
-        if (snap.exists()) {
-          const data = snap.data();
-          displayName = data.displayName || displayName;
-          plan = data.plan || plan;
-          photoURL = data.photoURL || photoURL;
-        }
-      } catch {
-        // fallback
-      }
-
-      const profile: AppUserProfile = {
-        uid: fbUser.uid,
-        email: fbUser.email || 'user@resumebuilder.ai',
-        displayName,
-        photoURL,
-        providerId: fbUser.providerData?.[0]?.providerId || 'password',
-        plan,
-        isAnonymous: fbUser.isAnonymous,
-      };
+    const profile = await syncUserProfileRecord(user, user.providerData[0]?.providerId);
+    if (auth.currentUser?.uid === user.uid && authListeners.has(callback)) {
       notifyAuthListeners(profile);
     }
-  );
+  });
 
   return () => {
     authListeners.delete(callback);
-    unsubFirebase();
+    unsubscribe();
   };
 }

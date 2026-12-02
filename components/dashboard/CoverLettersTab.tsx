@@ -1,5 +1,7 @@
 'use client';
 
+import { aiFetch } from '@/lib/authenticated-fetch';
+
 import React, { useState } from 'react';
 import {
   Mail,
@@ -78,7 +80,7 @@ export function CoverLettersTab({
 
     try {
       // Generate cover letter via server-side API or fallback grounded template
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

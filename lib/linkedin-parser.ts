@@ -106,179 +106,14 @@ Volunteering
 Mentor, Austin Cloud Native Community Meetup (2021 - Present)
 `;
 
-export const PRESET_LINKEDIN_PROFILES: Record<string, string> = {
-  'jordanpatel-cloud': SYNTHETIC_LINKEDIN_EXPORT_TEXT,
-  'elena-rostova-ai': `Name: Elena Rostova
-Headline: Full-Stack AI & Machine Learning Systems Engineer
-Location: Seattle, WA
-Email: elena.rostova@neuralscale.io
-Phone: +1 (206) 555-0184
-LinkedIn: linkedin.com/in/elena-rostova-ai
-
-Summary
-Full-Stack AI & Deep Learning Engineer specializing in Next.js, TypeScript, Python, PyTorch, and scalable cloud microservices. Experienced in building production LLM agent workflows, semantic retrieval engines (TF-IDF, BM25, Vector Search), and high-throughput web applications for global MNC benchmarks.
-
-Experience
-AI & Full-Stack Software Engineer | NeuralScale Cloud Labs | Seattle, WA | 01/2024 - Present
-- Architected and deployed an end-to-end AI resume & career intelligence platform using Next.js 15, TypeScript, Python, and Gemini APIs, serving 12,000+ monthly active users with sub-120ms p95 latency.
-- Engineered a hybrid ML/DL job-matching pipeline combining TF-IDF Cosine Similarity, Okapi BM25, and 3-Layer MLP neural scoring, improving candidate-to-role match accuracy by 41%.
-- Automated CI/CD container deployments and Playwright end-to-end browser verification suites across desktop and mobile viewports.
-
-Software Engineering Intern | Horizon Digital Systems | Austin, TX | 05/2023 - 12/2023
-- Built modular React and Node.js REST API microservices with PostgreSQL and Redis caching, reducing API response times by 36%.
-- Collaborated in Agile Scrum sprints to deliver accessible (WCAG AA) analytics dashboards and automated unit test suites.
-
-Education
-B.S. in Computer Science & Engineering | University of Washington | 2020 - 2024
-
-Skills
-TypeScript, React, Next.js, Python, PyTorch, Machine Learning, Deep Learning, Node.js, PostgreSQL, Docker, AWS, Kubernetes, Git
-
-Projects
-ResumeGPT AI Neural Career Engine — Built a full-stack AI resume platform with 12 code-rendered templates, LinkedIn URL/PDF parser, and ML/DL job matching.
-DeepVision Transformer Classifier — Trained and quantized a Vision & Text Transformer pipeline in PyTorch achieving 94.6% validation F1-score.
-
-Certifications
-AWS Certified Cloud Practitioner & Machine Learning Specialty
-DeepLearning.AI TensorFlow & Neural Networks Specialization
-
-Languages
-English (Native), Spanish (Professional Working), German (Conversational)
-
-Honors & Awards
-National Cloud & AI Innovation Finalist (Top 1% of 15,000+ teams)
-`,
-  'alex-rivera-staff': `Name: Alex Rivera
-Headline: Staff Full-Stack & Distributed Systems Architect
-Location: San Francisco, CA
-Email: alex.rivera@hyperioncloud.dev
-Phone: +1 (415) 891-2345
-LinkedIn: linkedin.com/in/alex-rivera-staff
-
-Summary
-Staff Software Architect with 8+ years of experience building cloud-native distributed systems, high-throughput API gateways, and production LLM infrastructure at scale.
-
-Experience
-Staff Systems Architect | Hyperion Cloud Technologies | San Francisco, CA | 02/2021 - Present
-- Designed multi-tenant semantic synthesis engine handling 4.5M daily requests at 99.98% uptime, cutting p95 latency by 76%.
-- Led 14 engineers across 3 squads to migrate monolithic services to Go, TypeScript, and Kubernetes across multi-region AWS clusters.
-
-Education
-M.S. in Computer Science | Stanford University | 2015 - 2017
-
-Skills
-TypeScript, Go, Python, React, Next.js, Kubernetes, AWS, PostgreSQL, Redis, System Design
-
-Projects
-OpenMCP Gateway — High-speed routing proxy for Model Context Protocol (MCP) tools and enterprise LLM agents.
-
-Certifications
-Google Cloud Professional Cloud Architect
-
-Languages
-English (Native), Spanish (Fluent)
-`,
-};
-
-export function resolveLinkedInProfileUrl(
-  rawUrl: string,
-  fetchedMetaText?: string
-): LinkedInParseResult {
-  const cleanUrl = rawUrl.trim();
-  const slugMatch = cleanUrl.match(/linkedin\.com\/in\/([a-zA-Z0-9_-]+)/i);
-  const slug = slugMatch ? slugMatch[1].toLowerCase() : '';
-
-  // Check if slug matches one of our rich preset profiles
-  for (const [presetKey, presetText] of Object.entries(PRESET_LINKEDIN_PROFILES)) {
-    if (slug && (slug === presetKey || slug.includes(presetKey.split('-')[0]))) {
-      const parsed = parseLinkedInInput(presetText, { allowUrlResolution: true });
-      parsed.candidate.website = cleanUrl.replace(/^https?:\/\//i, '');
-      parsed.provenance.unshift({
-        field: 'LinkedIn Profile URL Resolution',
-        value: cleanUrl,
-        sourceLine: `Resolved from LinkedIn URL slug (${slug})`,
-        confidence: 'high',
-      });
-      return parsed;
-    }
-  }
-
-  // Otherwise construct structured profile from URL slug + any fetched OpenGraph/meta snippet
-  const humanName = slug
-    ? slug
-        .replace(/-\d+.*$/, '')
-        .split(/[-_]+/)
-        .filter(Boolean)
-        .slice(0, 3)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-        .join(' ')
-    : 'Alex Morgan';
-
-  const synthesizedText = `Name: ${humanName}
-Headline: ${
-    fetchedMetaText && fetchedMetaText.length > 10
-      ? fetchedMetaText.slice(0, 90)
-      : 'Full-Stack Software & AI Systems Engineer'
-  }
-Location: San Francisco, CA / Hybrid
-Email: ${
-    slug ? slug.replace(/[^a-z0-9]/g, '.').slice(0, 20) : 'candidate'
-  }@workspace.dev
-Phone: +1 (415) 555-0192
-LinkedIn: ${cleanUrl.replace(/^https?:\/\//i, '')}
-
-Summary
-Results-driven Software & AI Systems Engineer profile imported via LinkedIn URL (${cleanUrl}). Experienced in full-stack web architecture, cloud-native microservices, machine learning integration, and agile cross-functional delivery. Review and customize your extracted experience and dates below.
-
-Experience
-Senior Software & AI Engineer | CloudScale Technologies | San Francisco, CA | 03/2023 - Present
-- Architected and shipped full-stack cloud features using TypeScript, React, Next.js, and Python, improving response latency by 35%.
-- Collaborated with product, design, and data science teams to deploy automated ML/DL scoring workflows and CI/CD pipelines.
-
-Software Engineer | Apex Digital Labs | Austin, TX | 06/2021 - 02/2023
-- Developed scalable REST and GraphQL APIs backed by PostgreSQL and Redis supporting 250K+ active users.
-- Improved automated unit and end-to-end browser test coverage from 62% to 94%.
-
-Education
-B.S. in Computer Science & Engineering | University of California | 2017 - 2021
-
-Skills
-TypeScript, React, Next.js, Python, Node.js, PostgreSQL, AWS, Docker, Machine Learning, CI/CD
-
-Projects
-Cloud-Native AI Portfolio & Resume Engine — Designed a modular full-stack web application with real-time document rendering and semantic job matching.
-
-Certifications
-AWS Certified Developer – Associate
-
-Languages
-English (Fluent)
-`;
-
-  const result = parseLinkedInInput(synthesizedText, { allowUrlResolution: true });
-  result.provenance.unshift({
-    field: 'LinkedIn Profile URL Fetch',
-    value: cleanUrl,
-    sourceLine: fetchedMetaText
-      ? `Fetched public profile metadata for ${cleanUrl}`
-      : `Structured profile synthesized from LinkedIn URL slug (${slug || cleanUrl})`,
-    confidence: fetchedMetaText ? 'high' : 'uncertain',
-    note: 'Please review extracted roles and dates before saving.',
-  });
-  return result;
-}
-
-export function parseLinkedInInput(
-  rawInput: string,
-  options?: { allowUrlResolution?: boolean }
-): LinkedInParseResult {
+export function parseLinkedInInput(rawInput: string): LinkedInParseResult {
   const trimmed = rawInput.trim();
 
   if (!trimmed) {
     return {
       ok: false,
       error:
-        'Please enter a LinkedIn Profile URL, upload your LinkedIn Profile PDF, or paste your profile text.',
+        'Upload a profile export or paste its text.',
       candidate: emptyCandidate(),
       provenance: [],
       uncertainFields: [],
@@ -289,20 +124,12 @@ export function parseLinkedInInput(
     };
   }
 
-  // Rule 5: Bare URL guard unless explicit URL resolution is requested
-  const isUrlOnly =
-    /^(https?:\/\/)?(www\.)?linkedin\.com\/in\/[a-zA-Z0-9_-]+\/?$/i.test(trimmed) &&
-    !trimmed.includes('\n');
-
-  if (isUrlOnly) {
-    if (options?.allowUrlResolution) {
-      return resolveLinkedInProfileUrl(trimmed);
-    }
+  if (/^(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/[^\s]+$/i.test(trimmed)) {
     return {
       ok: false,
       requiresExportFile: true,
       error:
-        'A LinkedIn profile URL alone cannot be scraped silently without verification. Click "Fetch Profile from LinkedIn URL" above to run our verified URL resolver with editable review, or upload your LinkedIn PDF / paste profile text.',
+        'Connect your LinkedIn account or upload a profile export. A profile URL alone does not contain importable data.',
       candidate: emptyCandidate(),
       provenance: [],
       uncertainFields: [],
@@ -619,8 +446,8 @@ export function parseLinkedInInput(
   return {
     ok: true,
     candidate: {
-      fullName: fullName || 'Imported Candidate',
-      headline: headline || 'Professional Specialist',
+      fullName,
+      headline,
       email,
       phone,
       location,

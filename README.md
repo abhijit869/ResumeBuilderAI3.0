@@ -80,33 +80,35 @@ The project uses a mix of browser-side state, local fallback behavior, and exter
 - Skills, quantified-impact, readability, and title/summary checks
 - Actionable optimization recommendations
 - Heuristic score calculation in `lib/ats-optimizer.ts`
+- The workspace checker uses BM25 to rank résumé entries against a target posting and displays the supporting text and terms.
 
 The score is based on repository-defined rules and should not be presented as a verified hiring-system result.
 
 ### AI-assisted writing
 
-- Server-side Gemini requests in `/api/ai/resume`
+- Server-side Gemini generation with verified Firebase sign-in in `/api/ai/resume`
 - Resume summary, bullet, tailored-resume, and cover-letter operations
 - Local fallback responses when Gemini is not configured or a request fails
-- Prompt sanitization and `<untrusted_data>` delimiters for candidate and job text
+- Candidate and job text stays in a JSON data block separate from model instructions
 
 Availability and result quality depend on a valid `GEMINI_API_KEY` and provider connectivity.
 
 ### Import and parsing
 
 - LinkedIn-export text parsing
-- LinkedIn profile URL resolver for supported examples
+- LinkedIn account connection through the configured Firebase OIDC provider
 - PDF and DOCX parsing utilities
 - Review/diff-oriented import UI
 
-LinkedIn URL resolution does not use an official LinkedIn profile API. A bare URL may be rejected or resolved using repository-defined behavior rather than representing a live account fetch.
+The LinkedIn connection uses the signed-in member’s OIDC profile data. Review name, email, and headline if supplied. Import work, education, and skills from a supported export.
 
 ### Career tools
 
 - Cover-letter editor
 - Job-application tracker
-- Interview-preparation workspace
-- Career-map UI
+- Career path finder ranks the local role catalogue with TF-IDF cosine similarity, weights project evidence more heavily than education, and shows exact source quotes for resume skill candidates.
+- Mock interview offers three questions in behavioral or project mode, typed answers, feedback, follow-ups, revision, and a recap. The STAR reference examples remain available below it.
+- Both coaching tools default to browser-only practice. Firebase users can opt in to send the fields shown in the tool to Gemini. The app keeps coaching inputs and results in the current view and does not store them in the workspace database.
 - Career-intelligence panel
 - Media-library UI
 - JSON data export
@@ -150,13 +152,14 @@ flowchart LR
         Public["Public landing, role check, student toolkit"]
         Evidence["Local term matching and posting review"]
         Workspace["Workspace, resume editor, full ATS checker"]
+        LocalCoaching["Local career and interview coaching"]
         Export["Browser PDF and text export"]
         Storage["Per-user browser document storage"]
     end
 
     subgraph Render["Next.js on Render"]
         Pages["Prerendered public and workspace shells"]
-        AI["AI writing API"]
+        AI["AI writing and coaching APIs"]
         Sync["Authenticated database sync API"]
     end
 
@@ -170,11 +173,12 @@ flowchart LR
     Pages --> Public
     Pages --> Workspace
     Public --> Evidence
+    Workspace --> LocalCoaching
     Workspace --> Export
     Workspace --> Storage
     Workspace --> Auth
     Workspace --> Firestore
-    Workspace --> AI
+    Workspace -->|"Firebase ID token"| AI
     Workspace -->|"Firebase ID token"| Sync
     Sync --> Mongo
     AI --> Gemini
@@ -205,6 +209,8 @@ flowchart LR
         Audit(["Check a saved or uploaded resume"])
         Export(["Export resume"])
         Track(["Track a job application"])
+        Paths(["Find career paths and resume skills"])
+        Interview(["Practice a mock interview"])
     end
 
     Visitor --- Browse
@@ -220,6 +226,8 @@ flowchart LR
     Member --- Audit
     Member --- Export
     Member --- Track
+    Member --- Paths
+    Member --- Interview
 ```
 
 Starting a saved student resume, editing workspace documents, and running the full workspace checker require sign-in. Visitors can use the role check, bullet builder, and posting brief directly.
@@ -285,9 +293,10 @@ ResumeBuilderAI3.0/
 | `/dashboard?tab=ats-checker` | Full workspace checker for saved and uploaded resumes |
 | `/ats-checker` | Public browser-only role keyword check with source lines |
 | `/student-toolkit` | Project bullet builder and internship posting brief |
-| `/career-map` | Career-map interface |
+| `/career-map` | Job board and application tracker |
+| `/career-planner` | Career path finder and evidence-backed resume skills |
 | `/cover-letter` | Cover-letter interface |
-| `/interview-prep` | Interview-preparation interface |
+| `/interview-prep` | Interactive mock interview and STAR examples |
 | `/p/[slug]` | Slug-based portfolio page |
 | `/templates` | Template showcase |
 
@@ -298,7 +307,8 @@ ResumeBuilderAI3.0/
 | `GET` | `/api/health` | Basic process liveness response |
 | `GET` | `/api/db/health` | MongoDB configuration and connection status |
 | `GET`/`POST` | `/api/db/sync` | Authenticated MongoDB read/write operations |
-| `POST` | `/api/ai/resume` | Gemini-backed AI operations with local fallback |
+| `POST` | `/api/ai/resume` | Verified Gemini writing operations with deterministic fallback |
+| `POST` | `/api/ai/coach` | Authenticated career planning, interview questions, and interview feedback |
 | `POST` | `/api/auth/record` | Optional MongoDB authentication-event recording |
 | `GET` | `/api/rea-insights` | Security audit and repository feature payload |
 
@@ -338,7 +348,8 @@ Create `.env.local` from `.env.example`.
 
 | Variable | Purpose |
 | --- | --- |
-| `GEMINI_API_KEY` | Enables Gemini AI requests |
+| `GEMINI_API_KEY` | Server-only Gemini credential |
+| `GEMINI_MODEL` | Optional override for the Gemini model ID |
 | `APP_URL` | Sets a canonical application URL |
 | `MONGODB_URI` | MongoDB Atlas connection string |
 | `MONGODB_DB_NAME` | MongoDB database name |
@@ -347,6 +358,7 @@ Create `.env.local` from `.env.example`.
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase app override |
 | `NEXT_PUBLIC_FIREBASE_API_KEY` | Firebase web API key override |
 | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Firebase Auth domain override |
+| `NEXT_PUBLIC_FIREBASE_LINKEDIN_PROVIDER_ID` | Firebase OIDC provider ID for LinkedIn. Defaults to `oidc.linkedin`. |
 | `NEXT_PUBLIC_FIREBASE_DATABASE_ID` | Firestore database ID override |
 | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | Firebase Storage bucket override |
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | Firebase messaging sender override |
@@ -393,7 +405,7 @@ MongoDB is optional. `/api/db/sync` and `/api/db/health` return not-configured o
 
 ### Local fallback
 
-The authentication service contains a local browser-account fallback and PBKDF2-style password digest implementation. Local fallback accounts do not create Firebase cloud sessions or guarantee cloud persistence.
+When Firebase email authentication is disabled, email accounts are explicitly device-only. Existing device-only users can check **Open an existing device-only workspace on this browser** in the sign-in form of a Firebase-enabled build. Legacy password digests upgrade to randomly salted Web Crypto PBKDF2-SHA256 after successful sign-in. Device-only profiles have no cloud authorization.
 
 ---
 
@@ -406,9 +418,12 @@ The repository includes several security-oriented implementations:
 - Firestore field and identifier validation
 - HTML escaping utilities
 - External URL validation
-- Prompt delimiter sanitation
-- Server-side Gemini environment access
-- Local fallback credential hashing
+- Bounded JSON request bodies for AI, database sync, and authentication recording
+- Firebase ID-token verification for Gemini calls, with per-account and per-process generation limits
+- JSON-delimited model inputs and server-side validation of coaching output
+- Response headers for content-type sniffing, referrers, browser permissions, and API caching
+- Status-only database health responses
+- Randomly salted PBKDF2-SHA256 for new and migrated device-only credentials
 
 These measures do not establish a guarantee of complete production security. Before deploying sensitive information, review Firebase rules and provider settings, MongoDB network access and database permissions, server environment-variable handling, logs, OAuth domains, and third-party provider requirements.
 
@@ -446,7 +461,7 @@ This comparison uses the "First Load JS" column from local Next.js 15.5.29 produ
 | --- | ---: | ---: |
 | Landing page `/` | 429 kB | 107 kB |
 | Public ATS checker `/ats-checker` | 429 kB | 110 kB |
-| Workspace entry `/dashboard` | 429 kB | 315 kB |
+| Workspace entry `/dashboard` | 429 kB | 316 kB |
 | Student toolkit `/student-toolkit` | New | 111 kB |
 
 The public pages are prerendered, and the landing page does not load the workspace bundle. Workspace panels, dialogs, and file parsers load when needed. The dashboard figure measures the initial entry page. Signed-in views load additional JavaScript after authentication.
@@ -470,7 +485,8 @@ Deployment prerequisites:
 3. Configure Firebase credentials and authorized domains if Firebase is used.
 4. Deploy `firestore.rules` to the Firebase project.
 5. Set `APP_URL` to the deployed canonical URL if needed.
-6. Verify `/api/health`, authentication, persistence, and every integration that is enabled.
+6. Initialise indexes for a fresh MongoDB deployment using `npm run db:seed -- --indexes-only`.
+7. Verify `/api/health`, authentication, persistence, and every integration that is enabled.
 
 See `docs/render-deployment.md` and `docs/render-verification.md`.
 
@@ -482,12 +498,12 @@ See `docs/render-deployment.md` and `docs/render-verification.md`.
 - The internship posting brief looks for common wording. Applicants should confirm eligibility, pay, and dates with the employer.
 - The workspace ATS score is a local estimate of resume content and structure. Employer systems can score and parse documents differently.
 - Gemini features require external credentials and are time-bounded in the API route.
-- LinkedIn profile import depends on provided text/PDF data or repository-defined resolver behavior, not full official profile synchronization.
+- LinkedIn OIDC provides basic fields. Import employment, education, and skills from supported profile exports.
 - Public portfolio pages are currently route/demo-based rather than backed by verified per-user publishing.
 - MongoDB and Firestore integrations have different implementation coverage.
 - Browser print/PDF output can vary between browsers.
 - Import accuracy depends on source-document structure.
-- AI output must be reviewed for factual accuracy and original wording.
+- AI output must be reviewed for factual accuracy and original wording. Local career suggestions use a limited role catalogue and the interview fallback uses a simple rubric.
 - Test coverage and production verification are limited to the repository's implemented checks.
 
 ---

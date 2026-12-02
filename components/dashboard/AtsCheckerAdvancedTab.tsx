@@ -1,5 +1,8 @@
 'use client';
 
+import { aiFetch } from '@/lib/authenticated-fetch';
+import { findResumeEvidence } from '@/lib/resume-evidence';
+
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   ShieldCheck,
@@ -55,6 +58,11 @@ export function AtsCheckerAdvancedTab({
   const atsReport = useMemo(
     () => calculateAtsScore(currentTargetResume, deferredJd),
     [currentTargetResume, deferredJd]
+  );
+
+  const rankedEvidence = useMemo(
+    () => hasTarget && deferredJd ? findResumeEvidence(currentTargetResume, deferredJd) : [],
+    [currentTargetResume, deferredJd, hasTarget],
   );
 
   // AI Tailor State
@@ -138,7 +146,7 @@ export function AtsCheckerAdvancedTab({
   const handleRunAiTailoring = async () => {
     setIsAiTailoring(true);
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -180,7 +188,7 @@ export function AtsCheckerAdvancedTab({
     <div className="space-y-6 animate-in fade-in duration-150">
       {/* Header bar with Independent Heuristic Disclaimer */}
       <div
-        className={`p-6 sm:p-8 rounded-3xl border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+        className={`p-3.5 sm:p-8 rounded-2xl border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
           isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
         }`}
       >
@@ -216,22 +224,23 @@ export function AtsCheckerAdvancedTab({
 
       {/* Input Selection Strip */}
       <div
-        className={`p-5 rounded-2xl border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 ${
+        className={`flex flex-col gap-2.5 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between sm:p-5 ${
           isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
         }`}
       >
         <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-slate-500">Document Input:</span>
-          <div className="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <span className="sr-only sm:not-sr-only sm:text-xs sm:font-bold sm:text-slate-500">Resume source</span>
+          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
             <button
               type="button"
+              aria-pressed={inputMode === 'saved'}
               onClick={() => {
                 setInputMode('saved');
                 setUploadedResume(null);
                 setUploadError(null);
                 setAiTailorResult(null);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              className={`min-h-9 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition sm:text-xs ${
                 inputMode === 'saved' ? 'bg-white dark:bg-slate-700 shadow-2xs text-[#FF5A4E]' : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -240,7 +249,8 @@ export function AtsCheckerAdvancedTab({
             <button
               type="button"
               onClick={() => { setInputMode('upload'); setAiTailorResult(null); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              aria-pressed={inputMode === 'upload'}
+              className={`min-h-9 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition sm:text-xs ${
                 inputMode === 'upload' ? 'bg-white dark:bg-slate-700 shadow-2xs text-[#FF5A4E]' : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -251,11 +261,12 @@ export function AtsCheckerAdvancedTab({
 
         {inputMode === 'saved' ? (
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400">Target Resume:</span>
+            <label htmlFor="ats-resume-select" className="sr-only">Target résumé</label>
             <select
+              id="ats-resume-select"
               value={activeResume.id}
               onChange={(e) => onSelectResume(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold ${
+              className={`max-w-full min-h-10 rounded-lg border px-2.5 py-1.5 text-base font-semibold sm:text-xs ${
                 isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
               }`}
             >
@@ -293,7 +304,7 @@ export function AtsCheckerAdvancedTab({
         <div className="lg:col-span-7 space-y-6">
           {/* 13 Point Evaluation Matrix */}
           <div
-            className={`p-6 rounded-3xl border shadow-xs space-y-4 ${
+            className={`p-3.5 sm:p-6 rounded-2xl border shadow-xs space-y-4 ${
               isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
             }`}
           >
@@ -348,7 +359,7 @@ export function AtsCheckerAdvancedTab({
 
           {/* Actionable Recommendations with Direct Section Jump */}
           <div
-            className={`p-6 rounded-3xl border shadow-xs space-y-4 ${
+            className={`p-3.5 sm:p-6 rounded-2xl border shadow-xs space-y-4 ${
               isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
             }`}
           >
@@ -411,7 +422,7 @@ export function AtsCheckerAdvancedTab({
         {/* Right Column: Job Description Matching & AI Tailoring */}
         <div className="lg:col-span-5 space-y-6">
           <div
-            className={`p-6 rounded-3xl border shadow-xs space-y-5 ${
+            className={`p-3.5 sm:p-6 rounded-2xl border shadow-xs space-y-5 ${
               isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
             }`}
           >
@@ -438,6 +449,22 @@ export function AtsCheckerAdvancedTab({
                 }`}
               />
             </div>
+
+            <section aria-labelledby="ranked-evidence" className="space-y-2 border-y border-slate-200 py-3 dark:border-slate-700">
+              <h4 id="ranked-evidence" className="font-semibold">Best-matching résumé evidence</h4>
+              <p className="text-xs text-slate-600 dark:text-slate-300">BM25 ranks your entries by terms from the job description.</p>
+              {rankedEvidence.length ? (
+                <ul className="space-y-2">
+                  {rankedEvidence.map(({ label, excerpt, terms, index }) => (
+                    <li key={index} className="rounded-lg bg-slate-50 p-2.5 text-sm dark:bg-slate-800">
+                      <p className="break-words font-semibold">{label}</p>
+                      <blockquote className="mt-0.5 break-words text-slate-600 dark:text-slate-300">{excerpt}</blockquote>
+                      <p className="mt-1 break-words text-xs text-emerald-800 dark:text-emerald-300">{terms.join(' · ')}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-xs text-slate-600 dark:text-slate-300">No entries match the terms available in this description.</p>}
+            </section>
 
             {/* Keyword Comparison Pill Matrix */}
             <div className="space-y-3">
@@ -514,7 +541,7 @@ export function AtsCheckerAdvancedTab({
 
           {/* Score methodology */}
           <div
-            className={`p-6 rounded-3xl border shadow-xs space-y-3 ${
+            className={`p-3.5 sm:p-6 rounded-2xl border shadow-xs space-y-3 ${
               isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
             }`}
           >

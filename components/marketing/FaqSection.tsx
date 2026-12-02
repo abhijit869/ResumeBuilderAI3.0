@@ -21,7 +21,7 @@ export function FaqSection({ isDark }: FaqSectionProps) {
     },
     {
       q: 'How does LinkedIn import work without asking for my password?',
-      a: 'ResumeBuilderAI does not scrape or store LinkedIn credentials. You simply upload your official LinkedIn profile archive or export PDF, or paste your profile export. Our parser extracts experience, degrees, skills, and languages into an editable pre-flight confirmation screen.',
+      a: 'Connect your LinkedIn account through Firebase to import the basic profile fields it shares. Upload a PDF, DOCX or TXT export, or paste its text, to review work, education, and skills.',
     },
     {
       q: 'Can I export my resume to selectable PDF and Microsoft Word (DOCX)?',

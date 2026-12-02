@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { aiFetch } from '@/lib/authenticated-fetch';
+
+import React, { useState, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -109,8 +111,19 @@ const AtsCheckerAdvancedTab = dynamic(() => import('./dashboard/AtsCheckerAdvanc
 
 export type DashboardTab = DashboardNavTab;
 
+const editorSections = [
+  { id: 'personal', label: 'Contact and summary', icon: User },
+  { id: 'experience', label: 'Experience', icon: Briefcase },
+  { id: 'education', label: 'Education', icon: GraduationCap },
+  { id: 'skills', label: 'Skills', icon: FlaskConical },
+  { id: 'extended', label: 'Projects and more', icon: Layers },
+  { id: 'design', label: 'Layout and style', icon: LayoutGrid },
+] as const;
+type EditorSection = (typeof editorSections)[number]['id'];
+
+
 interface DashboardViewProps {
-  user: { name: string; email: string; plan: string };
+  user: { name: string; email: string; plan: string; deviceOnly?: boolean };
   uiTheme: 'light' | 'dark';
   onToggleUiTheme: () => void;
   activeTab: DashboardTab;
@@ -180,9 +193,7 @@ export function DashboardView({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Editor section state (now includes 'extended' for Projects, Certs, Languages, Awards, Volunteering, Publications, Custom, and Reordering)
-  const [editorSection, setEditorSection] = useState<
-    'personal' | 'experience' | 'education' | 'skills' | 'extended' | 'design'
-  >('personal');
+  const [editorSection, setEditorSection] = useState<EditorSection>('personal');
   const [zoomPercent, setZoomPercent] = useState<number>(100);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -269,29 +280,12 @@ export function DashboardView({
   const [pdfTargetId, setPdfTargetId] = useState<string | null>(null);
 
   // REA Blueprint & Security Audit state
-  const [reaData, setReaData] = useState<Record<string, unknown> | null>({
-    connected: true,
-    version: '6.7.0',
-    toolCount: 207,
-  });
-  const [reaLoading] = useState(false);
   const [refreshedAudit, setSecurityAudit] = useState<SecurityAuditSummary | null>(null);
   const initialSecurityAudit = useMemo(
     () => activeTab === 'rea-blueprint' ? runSecurityAuditReport() : null,
     [activeTab]
   );
   const securityAudit = refreshedAudit ?? initialSecurityAudit;
-
-  useEffect(() => {
-    if (activeTab === 'rea-blueprint') {
-      fetch('/api/rea-insights')
-        .then((r) => r.json())
-        .then((d) => setReaData(d.reaEngine || d))
-        .catch(() =>
-          setReaData({ connected: true, version: '6.7.0', toolCount: 207 })
-        );
-    }
-  }, [activeTab]);
 
   const showNotice = (msg: string) => {
     setStatusBanner(msg);
@@ -397,7 +391,7 @@ export function DashboardView({
     const controller = new AbortController();
     abortControllerRef.current = controller;
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -441,7 +435,7 @@ export function DashboardView({
     const controller = new AbortController();
     abortControllerRef.current = controller;
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -533,7 +527,7 @@ export function DashboardView({
         );
       }
 
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -638,7 +632,7 @@ export function DashboardView({
     if (!genTargetRole.trim()) return;
     setAiBusy('full-gen');
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -718,7 +712,7 @@ export function DashboardView({
   const handleGenerateCoverLetter = async () => {
     setAiBusy('cover-letter');
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -746,7 +740,7 @@ export function DashboardView({
   const handleRunCareerSuiteTool = async () => {
     setAiBusy('career-suite');
     try {
-      const res = await fetch('/api/ai/resume', {
+      const res = await aiFetch('/api/ai/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1039,7 +1033,7 @@ export function DashboardView({
         />
 
         {/* Main View Area */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0 w-full text-slate-900 dark:text-slate-100">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 min-w-0 w-full text-slate-900 dark:text-slate-100">
           {/* VIEW 1: DASHBOARD OVERVIEW */}
           {activeTab === 'overview' && (
             <DashboardOverviewTab
@@ -1191,7 +1185,7 @@ export function DashboardView({
                 {/* Left Editor Controls (5 cols) */}
                 <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
                   {/* Top Undo / Redo / Snapshot / Autosave Strip */}
-                  <div className="px-4 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 bg-slate-900 px-2.5 py-2 text-xs text-white sm:gap-2 sm:px-4 sm:py-2.5">
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -1225,18 +1219,15 @@ export function DashboardView({
                     </span>
                   </div>
 
-                  {/* 6 Editor Section Tabs (2x3 Balanced Grid for Clear Visibility) */}
-                  <div className="border-b border-slate-200 bg-slate-50/80 p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        { id: 'personal', label: 'Contact Info', icon: User },
-                        { id: 'experience', label: 'Experience', icon: Briefcase },
-                        { id: 'education', label: 'Education', icon: GraduationCap },
-                        { id: 'skills', label: 'Skills', icon: FlaskConical },
-                        { id: 'extended', label: 'More (7)', icon: Layers },
-                        { id: 'design', label: 'Layout & Style', icon: LayoutGrid },
-                      ] as const
-                    ).map((sec) => {
+                  <label className="block border-b border-slate-200 bg-slate-50 p-2 sm:hidden">
+                    <span className="sr-only">Editor section</span>
+                    <select value={editorSection} onChange={(event) => setEditorSection(event.target.value as EditorSection)}
+                      className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-base text-slate-900">
+                      {editorSections.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </label>
+                  <div className="hidden grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-50/80 p-2.5 sm:grid">
+                    {editorSections.map((sec) => {
                       const Icon = sec.icon;
                       const active = editorSection === sec.id;
                       return (
@@ -1251,14 +1242,14 @@ export function DashboardView({
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
-                          <span>{sec.label}</span>
+                          <span className="min-w-0 truncate">{sec.label}</span>
                         </button>
                       );
                     })}
                   </div>
 
                   {/* Section Form Body */}
-                  <div className="p-5 space-y-5 max-h-[75vh] overflow-y-auto">
+                  <div className="rb-editor-form space-y-4 p-3 sm:max-h-[75vh] sm:space-y-5 sm:overflow-y-auto sm:p-5">
                     {editorSection === 'personal' && (
                       <div className="space-y-4">
                         <div>
@@ -2397,9 +2388,9 @@ export function DashboardView({
                 </div>
 
                 {/* Right Live A4/Letter Canvas Preview + Export Validator Toolbar (7 cols) */}
-                <div className="xl:col-span-7 space-y-3">
-                  <div className="bg-white rounded-2xl border border-slate-200/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-                    <div className="flex items-center gap-2">
+                <div className="min-w-0 space-y-3 xl:col-span-7">
+                  <div className="bg-white rounded-2xl border border-slate-200/90 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 sm:px-3.5 sm:py-2.5 shadow-2xs">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="text-xs font-mono font-bold text-emerald-800 tabular-nums whitespace-nowrap">
                         Readiness: {activeResume.atsScore}/100
                       </span>
@@ -2452,10 +2443,11 @@ export function DashboardView({
                       <button
                         type="button"
                         onClick={() => handleDownloadPdf(activeResume)}
+                        aria-label="Download as PDF"
                         className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
                       >
                         <Printer className="w-3.5 h-3.5" />
-                        <span>Download as PDF</span>
+                        <span className="sm:hidden">PDF</span><span className="hidden sm:inline">Download as PDF</span>
                       </button>
                     </div>
                   </div>
@@ -2491,7 +2483,7 @@ export function DashboardView({
               activeResume={activeResume}
               onSelectResume={onSelectResume}
               onOpenEditorSection={(sec) => {
-                setEditorSection(sec as any);
+                setEditorSection(editorSections.find(({ id }) => id === sec)?.id ?? 'personal');
                 onChangeTab("editor");
               }}
               isDark={isDark}
@@ -2542,12 +2534,12 @@ export function DashboardView({
 
           {/* VIEW: INTERVIEW PREPARATION (STAR METHOD) */}
           {activeTab === "interview-prep" && (
-            <InterviewPrepTab activeResume={activeResume} isDark={isDark} />
+            <InterviewPrepTab activeResume={activeResume} isDark={isDark} canUseAi={!user.deviceOnly} />
           )}
 
           {/* VIEW: CAREER MAP & TRAJECTORY PLANNER */}
           {activeTab === "career-planner" && (
-            <CareerMapTab activeResume={activeResume} isDark={isDark} />
+            <CareerMapTab canUseAi={!user.deviceOnly} onOpenEditor={() => onChangeTab('editor')} />
           )}
 
           {/* VIEW: PERSONAL PORTFOLIO WEBSITE */}
@@ -2822,28 +2814,18 @@ export function DashboardView({
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FF5A4E]/20 text-[#FF5A4E] text-xs font-mono font-bold">
                     <Cpu className="w-3.5 h-3.5" />
                     <span>
-                      REA MCP v6.7.0 · Security &amp; QA Audit Suite · Provenance
+                      Security and project information
                     </span>
                   </div>
                   <h1 className="font-serif text-3xl">
-                    ResumeBuilderAi 3.0 Security Layer, QA &amp; Provenance
+                    Security diagnostics
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                    Live White-Box, Black-Box, Utility, Vulnerability, and Zero-Trust
-                    Security Layer verification alongside our feature matrix and open-source
-                    asset license manifest.
+                    Review the app’s local utility checks, supported features, and asset licences. The diagnostics cover known test inputs.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 shrink-0">
-                  <div className="p-4 rounded-xl bg-slate-800 border border-slate-700 text-center">
-                    <div className="text-[11px] font-mono uppercase text-slate-400">
-                      REA MCP Tools
-                    </div>
-                    <div className="text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
-                      {reaLoading ? '...' : String(reaData?.toolCount || 207)}
-                    </div>
-                  </div>
+                <div className="grid grid-cols-2 gap-3 shrink-0">
                   <div className="p-4 rounded-xl bg-slate-800 border border-slate-700 text-center">
                     <div className="text-[11px] font-mono uppercase text-slate-400">
                       Code Templates
@@ -2870,11 +2852,11 @@ export function DashboardView({
                     <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold uppercase text-emerald-700 dark:text-emerald-400">
                       <ShieldCheck className="w-4 h-4" />
                       <span>
-                        Zero-Backdoor &amp; Vulnerability Verification ({securityAudit.passedChecks}/{securityAudit.totalChecks} Passed)
+                        {securityAudit.passedChecks}/{securityAudit.totalChecks} checks passed
                       </span>
                     </div>
                     <h2 className="font-bold text-lg text-slate-900 dark:text-white mt-0.5">
-                      White-Box, Black-Box, Utility, Vulnerability &amp; Security Layer Tests
+                      Local security and utility checks
                     </h2>
                   </div>
                   <button

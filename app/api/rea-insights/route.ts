@@ -13,18 +13,9 @@ export async function GET() {
     ok: true,
     securityAudit,
     reaEngine: {
-      connected: true,
-      version: '6.9.0',
-      toolCount: 255,
-      ghidraHeadlessBridge: 'Verified (/home/codespace/.local/share/ghidra/support/analyzeHeadless)',
       brandIdentity: 'ResumeBuilderAi 3.0 (Original First-Party Brand & Code-Rendered Templates)',
       featureMatrix: FEATURE_MATRIX,
       assetLicenseManifest: ASSET_LICENSE_MANIFEST,
-      mcpSession: {
-        active: true,
-        protocol: '2024-11-05',
-        server: 'rea',
-      },
     },
   });
 }

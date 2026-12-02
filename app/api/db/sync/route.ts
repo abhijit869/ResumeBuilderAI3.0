@@ -1,4 +1,5 @@
 import { authenticateRequest } from '@/lib/server-auth';
+import { readRequestJson } from '@/lib/read-request-json';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   saveMongoResume,
@@ -91,13 +92,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== 'object') {
-      return NextResponse.json(
-        { success: false, error: 'Invalid JSON request payload.' },
-        { status: 400 }
-      );
-    }
+    const body = await readRequestJson(req, 2 * 1024 * 1024);
+    if (body instanceof Response) return body;
 
     const { userId: rawUserId, userProfile, resumes, coverLetters } = body as {
       userId?: string;

@@ -11,6 +11,7 @@ const ROUTES_TO_AUDIT = [
   '/student-toolkit',
   '/templates',
   '/career-map',
+  '/career-planner',
   '/cover-letter',
   '/interview-prep',
   '/p/alex-morgan-lead-architect',

@@ -125,7 +125,7 @@ export function SelfHealingProvider({
       {/* Floating Ambient Self-Healing & Visual Diagnostics Indicator */}
       <aside
         aria-label="Display Diagnostics & Environment Self-Healing"
-        className="fixed bottom-4 right-4 z-40 print:hidden select-none"
+        className="fixed bottom-4 right-4 z-40 hidden select-none lg:block print:hidden"
       >
         <div
           className={`rounded-2xl border transition-all duration-200 shadow-card ${
@@ -145,9 +145,6 @@ export function SelfHealingProvider({
             <DeviceIcon className="w-3.5 h-3.5 text-[#FF5A4E]" />
             <span className="capitalize font-mono text-[11px]">
               {diagnosis.deviceType} ({diagnosis.viewportWidth}px)
-            </span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 font-bold hidden sm:inline">
-              WCAG AAA
             </span>
             {isBadgeExpanded ? (
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />

@@ -24,6 +24,7 @@ export default function StudentToolkitPage() {
         <StudentToolkit />
         <div className="rb-after-panel">
           <Link href="/dashboard?tab=editor" prefetch={false}>Open the resume editor <ArrowRight size={17} aria-hidden="true" /></Link>
+          <Link href="/career-planner" prefetch={false}>Find career paths from your projects <ArrowRight size={17} aria-hidden="true" /></Link>
           <Link href="/ats-checker">Check resume keywords <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
       </div>

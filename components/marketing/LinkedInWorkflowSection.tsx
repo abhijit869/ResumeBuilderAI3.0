@@ -13,7 +13,7 @@ export function LinkedInWorkflowSection({ isDark, onCtaClick }: LinkedInWorkflow
     {
       step: '01',
       title: 'Upload Official Export or Paste Text',
-      desc: 'Download your official LinkedIn profile archive or export PDF and drop it into ResumeBuilderAI. We never ask for your account password or session cookies.',
+      desc: 'Connect LinkedIn through Firebase for basic profile fields, or add a profile export for work, education, and skills.',
       badge: 'Zero Scraping Risk',
     },
     {
@@ -81,7 +81,7 @@ export function LinkedInWorkflowSection({ isDark, onCtaClick }: LinkedInWorkflow
         <div className="flex items-center gap-3">
           <Lock className="w-5 h-5 text-[#0077B5] shrink-0" />
           <span>
-            <strong>Zero Password Storage:</strong> ResumeBuilderAI complies with LinkedIn Terms of Service. We never use credential interceptors or scraping bots.
+            <strong>Profile review:</strong> Check the fields LinkedIn shares and choose what to save to your résumé.
           </span>
         </div>
         <button
