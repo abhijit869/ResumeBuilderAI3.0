@@ -85,7 +85,7 @@ export function DashboardHeader({
           <button
             type="button"
             onClick={onBackToLanding}
-            className="flex items-center gap-1.5 group focus-visible:outline-2 sm:gap-2.5"
+            className="group flex min-w-0 items-center gap-1.5 focus-visible:outline-2 sm:gap-2.5"
             title="Return to ResumeBuilderAi 3.0 Home"
           >
             <div className="relative w-8 h-8 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0 group-hover:scale-105 transition-transform bg-white">
@@ -97,16 +97,16 @@ export function DashboardHeader({
                 unoptimized
               />
             </div>
-            <div className="text-left">
+            <div className="min-w-0 text-left">
               <div
                 className="font-serif font-bold text-sm tracking-tight flex items-center gap-1.5 leading-none"
                 style={{ color: isDark ? '#FFFFFF' : '#0F172A' }}
               >
-                <span>ResumeBuilderAi</span>
-                <span className="text-[#FF5A4E]">3.0</span>
+                <span className="truncate">ResumeBuilderAi</span>
+                <span className="hidden shrink-0 text-[#FF5A4E] min-[360px]:inline">3.0</span>
               </div>
               <div
-                className="text-[10px] font-mono mt-1 uppercase tracking-wider font-semibold"
+                className="mt-1 hidden truncate font-mono text-[10px] font-semibold uppercase tracking-wider min-[360px]:block"
                 style={{ color: isDark ? '#94A3B8' : '#64748B' }}
               >
                 Career Studio
